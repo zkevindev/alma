@@ -1,7 +1,46 @@
 # AGENTS.md
 
-Read `CLAUDE.md`: it is the rulebook for every agent in this repository,
-not only Claude Code. The rule agents break most:
+Read `CLAUDE.md` for the project rules. In `zkevindev/alma`, the following
+workflow takes precedence over its upstream release instructions.
+
+## Fork 工作流
+
+- `upstream` 指向官方仓库 `yetone/alma`，只拉取更新。推送目标为自己的 `origin`（`zkevindev/alma`）。
+- `main` 只快进到 `upstream/main`。定制改动提交到 `dev`，或从 `dev` 创建功能分支再合回 `dev`。不要把 `dev` 合回 `main`。
+- 日常开发和同步不触发发版。只有用户明确要求发版时才升版本、打标签或发布。
+
+### 同步 Alma 最新代码
+
+先用 `git status --short --branch` 和 `git remote -v` 核对工作区和远端。有未提交改动时先保留现场，避免覆盖。以下命令逐步执行，任何一步失败都先停下处理。
+
+```sh
+(
+    set -e
+    test -z "$(git status --porcelain)" || { echo "请先处理工作区改动" >&2; exit 1; }
+    git fetch origin
+    git fetch upstream main
+    for ref in main origin/main; do
+        git merge-base --is-ancestor "$ref" upstream/main || {
+            echo "请检查 $ref 与 upstream/main 的差异" >&2
+            exit 1
+        }
+    done
+    git switch main
+    git merge --ff-only upstream/main
+    git switch dev
+    if git show-ref --verify --quiet refs/remotes/origin/dev; then
+        git merge --ff-only origin/dev
+    fi
+    git merge main
+)
+```
+
+若任一 `main` 含有上游没有的提交，或本地与远端 `dev` 已分叉，先检查差异，禁止强推或硬重置。
+合并 `main` 到 `dev` 时逐项解决冲突，保留定制功能和上游修复。遇到无法判断的行为差异，先向用户确认。
+
+按 `CLAUDE.md` 的 Development Commands 运行受影响模块的测试，并回归相关定制功能。
+用 `git merge-base --is-ancestor upstream/main dev` 确认已包含上游更新，最后留在 `dev`。
+如需同步到 GitHub，验证通过后执行 `git push origin main` 和 `git push -u origin dev`。
 
 ## Every UI is MyGo (`desktop-native/`); the React/Electron UI is gone
 
