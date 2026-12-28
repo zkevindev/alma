@@ -687,6 +687,11 @@ func (r *CallRouter) withWorktree(method string, params *jsonx.Object, ask any, 
 			r.Notify(obj("type", "worktree_progress", "id", progress, "step", step, "detail", detail))
 		}
 	}
+	// A WSL workspace's folder comes back as hc says it, /home/u: git runs in
+	// that distro, not in Windows' own sh.
+	if w, ok := r.Core.(interface{ WslFolder(string) string }); ok && machine == "" {
+		cwd = w.WslFolder(cwd)
+	}
 	mo := MakeWorktreeOptions{Cwd: cwd, Base: base, Machine: machine, Exec: r.machineExec()}
 	if machine == "" && r.WorktreesDir != nil {
 		mo.WorktreesDir = r.WorktreesDir()

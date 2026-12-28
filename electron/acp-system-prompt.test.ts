@@ -246,7 +246,7 @@ describe('installAcpSystemPrompt with the real provider', () => {
 
     it('sends a changed prompt again only after the resend interval', async () => {
         let now = 1_000_000;
-        const model = await makeModel({ FAKE_APPEND: '1' }, { now: () => now });
+        const model = await makeModel({ FAKE_STD: '1', FAKE_NAME: '@agentclientprotocol/codex-acp' }, { now: () => now });
         await turn(model, 'Date: Monday.', 'one');
         now += 60_000;
         await turn(model, 'Date: Tuesday.', 'two');
@@ -255,8 +255,19 @@ describe('installAcpSystemPrompt with the real provider', () => {
         await turn(model, 'Date: Tuesday.', 'three');
         const resumes = sent('session/resume');
         expect(resumes).toHaveLength(1);
-        expect(resumes[0].params._meta).toEqual({ antigravity: { systemPrompt: { append: 'Date: Tuesday.' } } });
+        expect(resumes[0].params.systemPrompt).toEqual({ mode: 'append', content: [{ type: 'text', text: 'Date: Tuesday.' }] });
         expect(promptTexts(2)).toEqual(['three']);
+    });
+
+    // agy reads the whole conversation again after one (GitHub #670, postmortem 727).
+    it('never sends an open agy session a changed prompt', async () => {
+        let now = 1_000_000;
+        const model = await makeModel({ FAKE_APPEND: '1' }, { now: () => now });
+        for (const day of ['Monday', 'Tuesday', 'Wednesday']) {
+            await turn(model, `Date: ${day}.`, 'go');
+            now += 2 * RESEND_INTERVAL_MS;
+        }
+        expect(sent('session/resume')).toHaveLength(0);
     });
 
     it('keeps the inline prompt for an agent without the capability', async () => {

@@ -94,6 +94,25 @@ func TestHdcSentFiles(t *testing.T) {
 
 // A Windows desktop viewing a Linux pane must keep the agent's slashes
 // both when reading the CLI result and when falling back to the command.
+// Where the command's output goes is no part of the widget's title.
+func TestHdcSentTitleWithoutRedirections(t *testing.T) {
+	for _, tc := range []struct{ cmd, title string }{
+		{`alma send widget "/tmp/demo.html" "交互预览标题" 2>&1`, "交互预览标题"},
+		{`alma send widget /tmp/demo.html Q3 sales >/dev/null 2>&1`, "Q3 sales"},
+		{`alma send widget /tmp/demo.html Q3 sales > /tmp/out.log`, "Q3 sales"},
+		{`alma send widget /tmp/demo.html Q3 sales &>>/tmp/out.log && echo ok`, "Q3 sales"},
+		{`alma send widget /tmp/demo.html Q3 sales 2>&1 | tail -1`, "Q3 sales"},
+		{`alma send widget /tmp/demo.html Q3 sales &`, "Q3 sales"},
+		{`2>/dev/null alma send widget /tmp/demo.html Top 10 </dev/null`, "Top 10"},
+		{`alma send widget /tmp/demo.html "A > B & C < D" "2">&1`, "A > B & C < D 2"},
+	} {
+		got := hdcSentCmd(&herdr.ToolCall{Name: "Bash", Input: map[string]any{"command": tc.cmd}})
+		if want := []hdcSent{{path: "/tmp/demo.html", widget: true, title: tc.title}}; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: got %+v, want title %q", tc.cmd, got, tc.title)
+		}
+	}
+}
+
 func TestHdcSentRemoteWidgetPath(t *testing.T) {
 	const path = "/home/demo/街区 A/shops.html"
 	const cmd = `alma send widget "` + path + `" "Shops by area"`

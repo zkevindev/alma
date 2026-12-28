@@ -71,7 +71,7 @@ func TestTabCloseKeepsWorkspace(t *testing.T) {
 	if far := got["hc:s3"]; ccGet(far, "machine") != "mini" || ccGet(far, "label") != "far" {
 		t.Errorf("s3: %s", js(far))
 	}
-	far, cwd, isFar, _ := src.tabCreateTarget(mustSpace(t, src, "hc:s3"))
+	far, cwd, isFar, _, _ := src.tabCreateTarget(mustSpace(t, src, "hc:s3"))
 	if !isFar || far != "mini" || cwd != "/srv/app" {
 		t.Errorf("a new tab in s3 opens on %q in %q (%v)", far, cwd, isFar)
 	}

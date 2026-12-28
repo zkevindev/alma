@@ -240,6 +240,25 @@ func (a *App) hdtRemoteMenuButton(c *ui.Context, p *theme.Palette, pane *hdtPane
 			}
 		})
 		m.Separator()
+		// That computer's own monitors black while this one looks, as on the
+		// phones (Discord: rgg). Only where the computer knows how.
+		if !st.self && ls.Privacy != "" {
+			// Checked while it is asked for, also where it couldn't be put
+			// up, or that choice could never be turned off; unchecked once
+			// someone there lifted it.
+			want := artPrefBool(hdtRemotePrivacyPref+pane.HostID, false)
+			shown := want && ls.Privacy != "dismissed"
+			if m.Item(i18n.T("herdr.remoteScreen.privacy", "Privacy Screen")).Checked(shown).Chosen() {
+				artPrefSet(hdtRemotePrivacyPref+pane.HostID, !shown)
+				st.live.SetPrivacy(!shown)
+			}
+			switch {
+			case want && ls.Privacy == "dismissed":
+				m.Item(i18n.T("herdr.remoteScreen.privacyLifted", "Turned off at the computer")).Disabled(true)
+			case want && ls.Privacy == "unsupported":
+				m.Item(i18n.T("herdr.remoteScreen.privacyFailed", "This computer couldn’t turn on the privacy screen")).Disabled(true)
+			}
+		}
 		if !st.self {
 			// The same screen in a browser here, for an agent that drives
 			// one (Discord: Alex).
@@ -259,6 +278,10 @@ func (a *App) hdtRemoteMenuButton(c *ui.Context, p *theme.Palette, pane *hdtPane
 }
 
 const hdtRemoteStatsPref = "herdr-remote-screen-stats"
+
+// hdtRemotePrivacyPref + a computer's id keeps the last choice for it: black
+// monitors asked for at one computer are no wish for another's.
+const hdtRemotePrivacyPref = "herdr-remote-screen-privacy:"
 
 // hdtRemoteWorkspaces is the shown monitor's workspaces (Hyprland, Sway) as
 // a row of buttons, like the bar on that desk: the one on screen marked, a

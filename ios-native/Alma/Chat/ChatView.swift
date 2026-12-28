@@ -22,6 +22,8 @@ enum BodyStats {
     /// Rows the chat list and herdr's list have made (postmortem/541).
     static var threadRows = 0
     static var agentRows = 0
+    /// Runs the Today page has made (postmortem/703).
+    static var todayRows = 0
 }
 
 struct ChatView: View {
@@ -75,6 +77,8 @@ struct ChatView: View {
     @State private var legionShown = false
     @State private var handOffShown = false
     @State private var scheduleShown = false
+    /// The side chat over this one (SideChatPage).
+    @State private var sideDoor = SideChatDoor()
     @State private var workspaceTab: WorkspaceSheet.Tab = DevFlags.workspaceTab
     /// The floating Mac-screen thumbnail was closed for this turn.
     @State private var screenPIPDismissed = false
@@ -128,6 +132,19 @@ struct ChatView: View {
     private var botIM: BotIMKind? { personalChat ? nil : app.bots.imKind(for: model.threadId) }
     /// The bot whose own chat this is: its face and name are the title.
     private var dmBot: BotProfile? { personalChat ? nil : app.bots.dmBot(for: model.threadId) }
+    /// A quick question beside this chat: not from Alma's own conversation,
+    /// a bot's, or a chat that is a side chat itself.
+    private var offersSide: Bool { !personalChat && botIM == nil && model.side == nil && app.settings.shows(.sideChat) }
+    private var canStartSide: Bool { app.status.isOnline && model.thread != nil && model.tail.count > 0 }
+    /// Open here from the chat list, a side chat keeps its limits, and this
+    /// is where they are lifted.
+    private var sideRuns: Binding<Bool>? {
+        guard let side = model.side, side.agent?.away != true else { return nil }
+        return Binding(get: { [model] in model.side?.canRun ?? false }, set: { [model] on in
+            Haptics.selection()
+            Task { await model.allowCommands(on) }
+        })
+    }
     private var chatTitle: String { dmBot?.name ?? ChatThread.displayTitle(model.title) }
     /// Beside the back button on a phone: a dot and how many other chats
     /// finished a reply since they were last read (New Replies), so work
@@ -211,6 +228,12 @@ struct ChatView: View {
                 Button { scheduleShown = true } label: { Label("Schedule a Send…", systemImage: "clock") }
                     .disabled(!app.status.isOnline || model.thread == nil)
             }
+            if offersSide {
+                Button { sideDoor.open() } label: { Label("Side Chat", systemImage: "plus.bubble") }
+                    .disabled(!canStartSide)
+            } else if let sideRuns {
+                Toggle(isOn: sideRuns) { Label("Can run commands", systemImage: "terminal") }
+            }
             Divider()
             Toggle(isOn: leadMode) {
                 Label(String(localized: "lead.mode", defaultValue: "Lead mode"), systemImage: "point.3.connected.trianglepath.dotted")
@@ -253,6 +276,13 @@ struct ChatView: View {
                 scheduleShown = true
             })
         }
+        if offersSide {
+            items.append(AttachMenuItem(title: String(localized: "Side Chat"), image: "plus.bubble", disabled: !canStartSide) { sideDoor.open() })
+        } else if let sideRuns {
+            items.append(AttachMenuItem(title: String(localized: "Can run commands"), image: "terminal", checked: sideRuns.wrappedValue) {
+                sideRuns.wrappedValue.toggle()
+            })
+        }
         items.append(AttachMenuItem(title: String(localized: "lead.mode", defaultValue: "Lead mode"), image: "point.3.connected.trianglepath.dotted",
                                     disabled: !online, startsGroup: true, checked: isLead) { leadMode.wrappedValue = !isLead })
         items.append(AttachMenuItem(title: String(localized: "lead.handoff.menu", defaultValue: "Hand Off…"), image: "arrowshape.turn.up.right",
@@ -261,7 +291,7 @@ struct ChatView: View {
     }
 
     private var projectChoices: [Workspace] {
-        ThreadGrouping.ordered(app.projectWorkspaces, order: app.projectOrder, id: \.id, name: \.displayName)
+        app.orderedProjects
     }
     private var projectChoice: Binding<String?> {
         Binding(get: {
@@ -626,6 +656,7 @@ struct ChatView: View {
             citeJumper: citeJumper,
             holdSettledActivity: holdSettledActivity,
             botIM: botIM,
+            sideChatDoor: offersSide ? sideDoor : nil,
             openScreen: { showScreenFull = true }
         )
         let highlights = ChatListHighlights(
@@ -954,9 +985,10 @@ struct ChatView: View {
         .environment(lightbox)
         .onAppear { [model] in
             lightbox.gallery = {
-                model.messages.flatMap { $0.parts }
-                    .filter { $0.kind == .file && ($0.mediaType ?? "").hasPrefix("image/") }
-                    .compactMap(\.url)
+                model.messages
+                    .flatMap { MessagePicture.all(of: $0.parts.filter { $0.kind == .file }) }
+                    .flatMap { ImageCache.shared.isMissing($0.url, scope: app.api?.scope) ? $0.parts : [$0.url] }
+                    .filter { !$0.isEmpty }
             }
         }
         .environment(model)
@@ -1052,6 +1084,7 @@ struct ChatView: View {
         .cut()
         .apartSheet(isPresented: $showModelPicker, size: .half) { ModelPickerView(threadId: model.thread?.id, threadModel: model.thread?.model, threadEffort: model.thread?.reasoningEffort, threadSpeed: model.thread?.speed) }
         .renameThreadSheet($rename)
+        .sideChats(sideDoor, offered: offersSide) { [app, model] in SideChatAsk(app, beside: model, quote: $0, question: $1) }
         .apartSheet(isPresented: $showSubagents, size: .half) { SubagentListSheet(threadId: model.threadId).environment(model) }
         .pageSheet(isPresented: $showWorkspace, onDismiss: { workspaceTab = DevFlags.workspaceTab }) {
             WorkspaceSheet(ws: model.workspace, tab: $workspaceTab, onImageEdit: applyWorkspaceImageEdit)
@@ -1448,7 +1481,7 @@ private struct TurnRailSync: ViewModifier {
 
 /// The spinner says why it is spinning once the link is the reason: a
 /// page that waits on a tunnel still being dialled must not look hung.
-private struct LoadingHint: View {
+struct LoadingHint: View {
     let status: ConnectionStatus
 
     var body: some View {
@@ -1831,7 +1864,7 @@ struct ReplyFlash: View {
     }
 }
 
-private struct UnseenBelowModifier: ViewModifier {
+struct UnseenBelowModifier: ViewModifier {
     let follow: Bool
     let count: Int
     let loaded: Bool
@@ -1860,7 +1893,7 @@ extension EnvironmentValues {
 /// The one view that reads a thread's messages on every streamed delta: it
 /// hands them to the list, so a delta re-runs this and the list's update, not
 /// the whole chat page around them.
-private struct ChatListFeed<List: View>: View {
+struct ChatListFeed<List: View>: View {
     let model: ThreadModel
     @ViewBuilder let list: (_ messages: [ChatMessage], _ streamTick: Int) -> List
 

@@ -117,6 +117,7 @@ import (
 	"github.com/yetone/alma/server-go/internal/pip"
 	"github.com/yetone/alma/server-go/internal/plan"
 	"github.com/yetone/alma/server-go/internal/planmode"
+	"github.com/yetone/alma/server-go/internal/pluginchannels"
 	"github.com/yetone/alma/server-go/internal/plugins"
 	"github.com/yetone/alma/server-go/internal/pluginspath"
 	"github.com/yetone/alma/server-go/internal/poppy"
@@ -258,6 +259,7 @@ type Server struct {
 	FeishuBrain   *feishubridge.Service           // the Feishu / Lark bot's FeishuBridge, unless ALMA_NODE_FEISHU=1
 	WeixinBrain   *weixinbridge.Service           // the WeChat bot's WeixinBridge, unless ALMA_NODE_WEIXIN=1
 	Raft          *raftbridge.Service             // the raft.build agent's RaftBridge (G284), unless ALMA_NODE_RAFT_BOT=1
+	PluginChats   *pluginchannels.Service         // chats that plugins carry in (#382)
 	Dingtalk      *dingtalk.Service               // the DingTalk robot (yetone/alma-releases#960): Go's alone
 	Crystal       *crystal.Service                // 结晶 routes and turn-end extractor (B21)
 	Briefs        *threadbriefs.Service           // the brief pipeline (B85)
@@ -877,7 +879,8 @@ func New(cfg Config) *Server {
 		// B102: ACP turns run their agents in Go when the acp group is on.
 		if r.Enabled(acphost.Group) {
 			s.ACP = acphost.New(acphost.Deps{Hooks: acpHooks{s}, Threads: s.Threads, DB: s.DB,
-				APIPort: strconv.Itoa(cfg.PublicPort), Stderr: os.Stderr, Questions: s.Questions, Approvals: s.Approvals, Secrets: s.acpSecrets})
+				APIPort: strconv.Itoa(cfg.PublicPort), Stderr: os.Stderr, Questions: s.Questions, Approvals: s.Approvals, Secrets: s.acpSecrets,
+				LiveTurn: tr.StreamingTurn})
 		}
 		tr.ACP = func() turns.ACPHost {
 			if s.ACP == nil {
@@ -973,6 +976,7 @@ func New(cfg Config) *Server {
 				}
 				return s.Personal.MainThreadID(ctx), true
 			},
+			TurnModel: s.chatTurnModel,
 			// G6b: whether a plugin or file-based hook may take part in a send's turn (G1's set).
 			PluginGate: func(ctx context.Context, model string) bool {
 				if s.hooksHasAny(turnHookNames...) {
@@ -987,6 +991,11 @@ func New(cfg Config) *Server {
 					s.bgResume.markConsumed(id)
 				}
 				return ids
+			},
+			UserStopped: func(tid string) {
+				if s.legion != nil {
+					go s.legion.LeadStopped(lead.AlmaRef(tid))
+				}
 			}})
 	}
 	// B23: /api/chat/completions (text-only requests on custom / openai /
@@ -1117,6 +1126,7 @@ func New(cfg Config) *Server {
 		ths.Goals = &threadshttp.Goals{Gen: &toolgen.Service{DB: s.DB, Net: &providers.Streamer{DB: s.DB, ResolveSystemProxy: s.systemProxy}}, NodeLong: s.Bridge.ThreadsRTLong}
 		if s.Threads != nil {
 			ths.Goals.StartTurn = s.Threads.StartTurn // go-bridge(goal-continue)
+			ths.Goals.TurnModel = s.chatTurnModel
 		}
 		s.goals = ths
 	}
@@ -1879,7 +1889,7 @@ func New(cfg Config) *Server {
 			s.Dingtalk.SettingsWritten(previous, current)
 		}
 	}
-	(&chatsend.Service{DB: s.DB, Send: s.Bridge.ChatSend, NodeUp: func() bool { return s.Child.Addr() != "" }, Weixin: s.chatSendWeixin, Feishu: s.chatSendFeishu, Discord: s.chatSendDiscord, Telegram: s.chatSendTelegram, Dingtalk: s.Dingtalk.ChatSend}).Register(r) // B93
+	(&chatsend.Service{DB: s.DB, Send: s.Bridge.ChatSend, NodeUp: func() bool { return s.Child.Addr() != "" }, Weixin: s.chatSendWeixin, Feishu: s.chatSendFeishu, Discord: s.chatSendDiscord, Telegram: s.chatSendTelegram, Dingtalk: s.Dingtalk.ChatSend, Plugin: s.pluginChatPush}).Register(r) // B93
 	// G23: an idle lazy Node holds no send_voice callback (it runs no turn), so
 	// its op would answer {}; kill switch ALMA_NODE_GEN_LAZY_VOICESEND=1.
 	(&voicesend.Service{DB: s.DB, Pending: s.pendingSendVoice, NodeUp: func() bool { return s.Child.Addr() != "" || s.idleFor("VOICESEND") }}).Register(r) // B97
@@ -2088,6 +2098,7 @@ func New(cfg Config) *Server {
 			}
 		}
 	}
+	s.PluginChats = s.newPluginChannels()
 	// G284: the raft.build agent (RaftBridge) is Go's; Node makes none.
 	if raftOwned(r) {
 		home, _ := os.UserHomeDir()
@@ -2371,6 +2382,9 @@ func New(cfg Config) *Server {
 				ops.Weixin = s.WeixinBrain.CronSend
 			}
 			ops.Dingtalk = s.Dingtalk.CronSend // #960: Go's alone
+			ops.Plugin = func(ctx context.Context, channel, chat, text string) error {
+				return s.pluginChatPush(ctx, channel, chat, text, nil)
+			}
 			ops.Feishu = s.cronSendFeishu
 			if ths.Reindex != nil && s.Threads != nil {
 				// G10b: a routine's reply is written, indexed and broadcast here.
@@ -2466,7 +2480,7 @@ func New(cfg Config) *Server {
 					}
 					out := make([]memories.TurnMessage, len(eff))
 					for i, m := range eff {
-						out[i] = memories.TurnMessage{Role: m.Role, ID: m.ID, Parts: m.Parts, Summary: m.Summary, SentAt: m.SentAt, Zone: m.Zone}
+						out[i] = memories.TurnMessage{Role: m.Role, ID: m.ID, Parts: m.Parts, Summary: m.Summary, SentAt: m.SentAt, Zone: m.Zone, Others: m.Others}
 					}
 					return out, nil
 				},
@@ -3108,6 +3122,9 @@ func (s *Server) stopServices(budget time.Duration) {
 	if s.WeixinBrain != nil {
 		stop("weixin", s.WeixinBrain.Close)
 	}
+	if s.PluginChats != nil {
+		stop("plugin-channels", s.PluginChats.Close)
+	}
 	if s.Raft != nil {
 		stop("raft", s.Raft.Close)
 	}
@@ -3488,6 +3505,11 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.Personal.ServeNode(w, r)
+		return
+	}
+	if s.PluginChats != nil && r.Method == http.MethodPost && r.URL.Path == pluginchannels.Path && s.fromNode(r) {
+		s.openDB()
+		s.PluginChats.ServeNode(w, r)
 		return
 	}
 	if s.WeixinBrain != nil && s.Registry.Enabled(weixin.Group) && r.Method == http.MethodPost && r.URL.Path == weixinbridge.Path && s.fromNode(r) {

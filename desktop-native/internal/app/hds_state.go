@@ -298,6 +298,7 @@ type hdsState struct {
 	// while refreshing in the background (hds_launch.go, hdc_picker.go).
 	launchCache map[string]herdr.AgentLaunch
 	shownPane   string // the pane the main area shows now
+	shownRoute  string // the route it went by (hdsFollowRoute)
 	seen        string // pane+status last marked seen
 	routeWas    map[string]herdr.Route
 	autoOpen    string

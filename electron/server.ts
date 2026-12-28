@@ -2,6 +2,7 @@
 // Patch ws.WebSocket for proxy support BEFORE discord.js loads (it captures ws.WebSocket at import time)
 import { gateTurnToolSet, turnCatalogForChosen, turnChosenToolKeys } from './turn-tool-set';
 import { afterActive, userWaitState } from './user-wait';
+import { messagesSinceAgentCompaction } from './agent-compaction';
 import { eventLoopBlockedMsSince, startEventLoopLagMonitor } from './eventLoopLag';
 import {
     DEFAULT_TOOL_EXECUTION_TIMEOUT_MS,
@@ -54,7 +55,7 @@ import { normalizeReplyTo, replyOrCitesContextText, withNormalizedReplyTo } from
 import { normalizeVoiceNote, voiceOf, voiceReplyPolicy, withNormalizedVoice, type VoiceNote } from './personal/voiceNote';
 import { prepareVoiceAudio } from './personal/voiceAudio';
 import { isHerdrFollowUpThread } from './personal/herdrFollowUp';
-import { isAgentSideChat } from './agent-side-chat';
+import { askedSideChat, isAgentSideChat } from './agent-side-chat';
 import { isBotLaneThread, notBotLaneSql } from './bot-lane';
 import { stripMarkdownForSpeech } from './tts/sherpa/text-clean';
 import { forgetAllTeamClues, forgetTeamMessageClues, indexTeamMentionClues, teamPostCluesCurrent, type TeamPostForClues } from './references/teamTimeClues';
@@ -394,7 +395,7 @@ import { extractTrailingAcpNotices, setAcpPendingNotices } from './acp-system-pr
 import type { LanguageModelV3 } from '@ai-sdk/provider';
 import { acpSummaryLanguageModelV3 } from './acp-summary-model';
 import { handoffGoTurn } from './go-turn-handoff';
-import { resolveAcpLaunch, buildAcpEnv, getAcpInstallHint, acpInitTimeoutMs, purgeAcpNpxCache, codexAcpAuthMethodId, isAgyCommand, isDshCommand, isPiCommand, acpAgentKeyEnv, acpAuthMethodFor, withAcpUserEnv } from './acp-launch';
+import { resolveAcpLaunch, buildAcpEnv, getAcpInstallHint, acpInitTimeoutMs, purgeAcpNpxCache, codexAcpAuthMethodId, isAgyCommand, acpAgentModelId, acpAgentKeyEnv, acpAuthMethodFor, withAcpUserEnv } from './acp-launch';
 import { AcpAgentSpawnError, acpErrorMessage, acpStartupFailureText, acpStreamError, watchAcpAgentExit } from './acp-startup-error';
 import { claudeCodeExecutableOverrides } from './acp-claude-executable';
 import { disposeAcpProvider } from './acp-dispose';
@@ -478,6 +479,7 @@ const isOpenAIImageModelId = (modelId: string): boolean => /^(?:chatgpt-image|gp
 import { parseStoredSettings } from './services/storedSettings';
 import { ThreadAutoArchiver, AUTO_ARCHIVE_CANDIDATES_SQL, autoArchiveDays, revivePatch, type AutoArchiveCandidate } from './thread-auto-archive';
 import { withSessionHeaders } from './custom-session-headers';
+import { withCustomUserAgent } from './services/customUserAgent';
 import { applyLeadStatusCascade, leadArchivePatch, normalizedGtdStatus, wouldCreateLeadCycle, type LeadCascadeStore } from './lead-status-cascade';
 import { botTurnCue, endsOnUser, isBotPerspectiveTurn, projectBotPerspective } from './bot-perspective';
 import { resolveWorktreesDir, setWorktreesDirSettingSource, worktreesDirOverride, worktreesDirSetting } from './worktrees-dir';
@@ -492,6 +494,7 @@ import {
     initializeCapabilitiesCache,
     isCapabilitiesCacheReady,
     calculateCost,
+    calculateCostOfTotals,
     findUserCapabilities,
     acpCatalogCapabilities,
     type ModelCapabilities,
@@ -612,12 +615,14 @@ import { goToolAnalysisOn, useGoToolAnalysis } from './go-tool-analysis';
 import { goTitleOn, scheduleTitleInGo, useGoTitle } from './go-title';
 import { generateSlugInGo, useGoSlug } from './go-slug';
 import { createSnapshotInGo, useGoSnapshot } from './go-snapshot';
+import { folderAnswers, silentFolderText } from './folder-answers';
 import { goBridgeFetch, useGoCallFrame } from './go-call-frame';
 import { NotifyingMap, logPluginGate, pluginsInTurn } from './go-turn-entry';
 import { compareGoHead, type GoPrepareHead, type GoPreparePiece } from './go-prepare';
 import { createAutoWorktreeInGo, useGoWorktree } from './go-worktree';
 import { generateImageInGo, useGoImageGen, type GoImageBranch } from './go-image-gen';
 import { autoSkills, gateSkillTool, searchableBuiltins } from './turn-skill-gate';
+import { isClaudeModel, isPlainChat } from './plainChat';
 import { goSkillAnalysisOn, useGoSkillAnalysis } from './go-skill-analysis';
 import { goMemoryRetrievalOn, retrieveMemoriesInGo, useGoMemoryRetrieval, type MemoryRetrievalProgress } from './go-memory-retrieval';
 import { formatMcpMemories, mcpMemorySearch, mcpMemoryServer, threadProjectFolder } from './mcpMemory';
@@ -691,6 +696,7 @@ import {
     goTurnCatalog,
     goTurnToolsFrame,
     goTurnToolsFrameOn,
+    laterToolsBlock,
     turnToolKeys,
     turnToolKeysFromFrame,
     useGoTurnToolKeys,
@@ -771,6 +777,7 @@ import { MessageBridge, GO_OWNED_TELEGRAM_ID } from './channels/message-bridge';
 import { DiscordBridge, GO_OWNED_DISCORD_ID } from './channels/discord-bridge';
 import { getDiscordJs } from './channels/discord-bot';
 import { FeishuBridge } from './channels/feishu-bridge';
+import { transcribeVoiceFile } from './channels/voice-file';
 import { getLarkCliManager, type FeishuBrand } from './channels/lark-cli-manager';
 import { WeixinBridge } from './channels/weixin-bridge';
 import { RaftBridge } from './channels/raft-bridge';
@@ -826,6 +833,7 @@ import {
 import { ackReactions } from '../shared/lib/messageReactions';
 import { registerPersonalRoutes } from './personal/routes';
 import { todayMessageOf } from './personal/today';
+import { answersOthers, OTHERS_HINT, othersMessageIds } from './personal/othersWords';
 import { latestUserText, pickReplyTarget, repeatedReply } from './personal/replyTarget';
 import { builtinCoderChosen, codingGoesToHerdr, endedOnCompletion, finalReplyText, withoutPersonalVoice } from './personal/policy';
 import { mobileRelayLogFile, relayLog, setMobileRelayLogDir } from './mobile-relay-log';
@@ -869,9 +877,10 @@ import {
     setPluginRegistryListener,
 } from './plugins/context';
 import { recordRouteTable, writeRouteTable } from './route-table';
+import { sendToPluginChannel, setChannelBridge } from './plugins/channels';
 import { attachPluginUIHostSocket, cancelPluginUIProgress, PLUGIN_UI_HOST_PATH, PLUGIN_UI_HOST_VERSION } from './plugins/uiHost';
 import { providerRegistry } from './plugins/providerRegistry';
-import { noTeamModelNotice, pickAutomatedTurnModel } from './automated-turn-model';
+import { modelMightStillAnswer, noTeamModelNotice, pickAutomatedTurnModel } from './automated-turn-model';
 import { cancelPrompt as cancelSignInPrompt, completeCallback as completeSignInCallback, listPrompts as listSignInPrompts } from './plugins/remoteSignIn';
 import { copilotService, COPILOT_REQUEST_HEADERS, createCopilotFetch } from './copilot-service';
 import { claudeSubscriptionService } from './claude-subscription-service';
@@ -989,7 +998,7 @@ import {
     generateSummaryText,
     estimateModelMessagesTokens,
     getKeepIndexByTurns,
-    getClearingAwareKeepIndex,
+    getRowsKeepIndex,
     compactionTargetTokenLimit,
     wireToEstimateRatio,
     firstToolCallIdOfKeptTail,
@@ -3035,6 +3044,7 @@ import type {
     ToolInputAppendDelta,
     ToolOutputSetDelta,
 } from './streaming-delta-types';
+import { type OutputMark, OutputIdentity } from './output-identity';
 
 /**
  * Lightweight snapshot of a part — stores only LENGTHS and IDs for delta comparison.
@@ -3046,7 +3056,7 @@ interface PartSnapshot {
     textLen: number; // length of text — NOT the text itself
     state?: string;
     inputLens: Record<string, number>; // key → string length (NOT the string values)
-    outputId: number; // identity-based tracking — NOT the output object
+    output: OutputMark; // tells the output last sent; never keeps an output object alive
     toolCallId?: string;
     parentToolCallId?: string;
     asyncAgentLaunched?: boolean;
@@ -3086,35 +3096,15 @@ class StreamingDeltaTracker {
     private nextEpoch = 0;
     private syncInterval: number;
 
-    /** WeakMap-based output identity tracking — avoids retaining large output objects */
-    private outputIds = new WeakMap<object, number>();
-    private nextOutputId = 1;
+    /** Tells an unchanged output without retaining large output objects */
+    private outputs = new OutputIdentity();
 
     /** Reusable containers for fallback comparison — avoids allocation per iteration */
-    private _prevToolStates = new Map<string, { state?: string; outputId: number; index: number }>();
+    private _prevToolStates = new Map<string, { state?: string; output: OutputMark; index: number }>();
     private _handledToolCallIds = new Set<string>();
 
     constructor(syncInterval = 20) {
         this.syncInterval = syncInterval;
-    }
-
-    /**
-     * Get a stable numeric ID for an output object (for identity comparison).
-     * Uses WeakMap so the output can be GC'd when the stream moves on.
-     */
-    private getOutputId(output: unknown): number {
-        if (output == null) return 0;
-        if (typeof output !== 'object') {
-            // Primitive output — use a negative hash-like ID so it always triggers a delta.
-            // Primitives are rare for tool output; this conservative approach avoids missed changes.
-            return -this.nextOutputId++;
-        }
-        let id = this.outputIds.get(output as object);
-        if (id === undefined) {
-            id = this.nextOutputId++;
-            this.outputIds.set(output as object, id);
-        }
-        return id;
     }
 
     /**
@@ -3323,9 +3313,7 @@ class StreamingDeltaTracker {
                     } as PartUpdateDelta);
                 }
 
-                // Tool output/state: compare by identity (outputId) instead of reference
-                const currOutputId = this.getOutputId(c.output);
-                if (p.state !== c.state || p.outputId !== currOutputId) {
+                if (p.state !== c.state || !this.outputs.same(p.output, c.output)) {
                     state.lastSeq++;
                     deltas.push({
                         type: 'tool_output_set',
@@ -3393,7 +3381,7 @@ class StreamingDeltaTracker {
 
             for (let i = 0; i < prev.length; i++) {
                 if (prev[i].toolCallId) {
-                    prevToolStates.set(prev[i].toolCallId!, { state: prev[i].state, outputId: prev[i].outputId, index: i });
+                    prevToolStates.set(prev[i].toolCallId!, { state: prev[i].state, output: prev[i].output, index: i });
                 }
             }
             for (let i = 0; i < minLen; i++) {
@@ -3407,8 +3395,7 @@ class StreamingDeltaTracker {
                 if (!c.toolCallId || handledToolCallIds.has(c.toolCallId)) continue;
                 const prevTool = prevToolStates.get(c.toolCallId);
                 if (!prevTool) continue; // new tool, already handled by part_add
-                const currOutputId = this.getOutputId(c.output);
-                if (prevTool.state !== c.state || prevTool.outputId !== currOutputId) {
+                if (prevTool.state !== c.state || !this.outputs.same(prevTool.output, c.output)) {
                     state.lastSeq++;
                     deltas.push({
                         type: 'tool_output_set',
@@ -3465,7 +3452,7 @@ class StreamingDeltaTracker {
             textLen: (p.text ?? '').length,
             state: p.state,
             inputLens: this.captureInputLens(p.input),
-            outputId: this.getOutputId(p.output),
+            output: this.outputs.mark(p.output),
             toolCallId: p.toolCallId,
             parentToolCallId: p.parentToolCallId,
             asyncAgentLaunched: p.asyncAgentLaunched === true,
@@ -3491,7 +3478,7 @@ class StreamingDeltaTracker {
             snap.toolCallId = c.toolCallId;
             snap.parentToolCallId = c.parentToolCallId;
             snap.asyncAgentLaunched = c.asyncAgentLaunched === true;
-            snap.outputId = this.getOutputId(c.output);
+            if (!this.outputs.same(snap.output, c.output)) snap.output = this.outputs.mark(c.output);
             // Update input lengths — reuse object if possible
             this.updateInputLens(snap.inputLens, c.input);
         }
@@ -3505,7 +3492,7 @@ class StreamingDeltaTracker {
                     textLen: (c.text ?? '').length,
                     state: c.state,
                     inputLens: this.captureInputLens(c.input),
-                    outputId: this.getOutputId(c.output),
+                    output: this.outputs.mark(c.output),
                     toolCallId: c.toolCallId,
                     parentToolCallId: c.parentToolCallId,
                     asyncAgentLaunched: c.asyncAgentLaunched === true,
@@ -3632,6 +3619,8 @@ const reportPluginLiveness = (): void => {
     }, 300);
 };
 setPluginRegistryListener(reportPluginLiveness);
+// #382: chats that plugins carry in are the Go server's to answer.
+if (GO_PLUGIN_SET_URL) setChannelBridge(body => goBridgePost(GO_PLUGIN_SET_URL, '/__alma_go/pluginchannel-brain', body));
 // herdr's one-shot socket calls go through the Go server, which writes the
 // request before herdr's first read; herdr's 100ms poll otherwise delayed a
 // third to half of them (electron/herdr/client.ts setHerdrCallRelay).
@@ -4150,7 +4139,7 @@ async function goBridgePost(base: string, path: string, body: unknown): Promise<
         headers: { 'Content-Type': 'application/json', 'X-Alma-Go-Secret': GO_BRIDGE_SECRET },
         body: JSON.stringify(body),
     });
-    if (!res.ok) throw new Error(`Go bridge ${path}: HTTP ${res.status}`);
+    if (!res.ok) throw Object.assign(new Error(`Go bridge ${path}: HTTP ${res.status}`), { status: res.status });
     return res.json();
 }
 
@@ -10031,7 +10020,7 @@ Write it in the same language as the user's message (or the agent's reply if the
                         return rows.reduce(
                             (n, r) =>
                                 n +
-                                calculateCost(
+                                calculateCostOfTotals(
                                     { inputTokens: r.inputTokens, outputTokens: r.outputTokens, cachedInputTokens: r.cachedTokens, cacheWriteInputTokens: r.cacheWriteTokens },
                                     r.model ? this.resolveModelPricing(r.model) : undefined
                                 ).totalCost,
@@ -14466,9 +14455,11 @@ Write it in the same language as the user's message (or the agent's reply if the
                 // promises (Discord: 小布haly).
                 const modelEntry = provider.availableModels?.find(m => m.id === modelId);
                 customHeadersObj = withModelHeaders(modelEntry?.customHeaders, customHeadersObj);
-                const modelFetch = withModelExtraBody(modelEntry?.extraBody, openaiNetworkFetch);
                 // The chat's id where Command Code (or a {{sessionId}} header) asks for one (Discord: cgyy).
                 customHeadersObj = withSessionHeaders(customHeadersObj, provider.baseURL, options?.threadId);
+                // A User-Agent the user set goes out as written: the SDK appends
+                // "ai-sdk/…" to it, and some gateways refuse that (Discord: weeme).
+                const modelFetch = withModelExtraBody(modelEntry?.extraBody, withCustomUserAgent(customHeadersObj, openaiNetworkFetch));
                 // Determine API format: use apiFormat if set, fallback to isResponseAPI for backwards compatibility;
                 // a model its gateway passes Responses through for goes on Responses (Magpie's Codex/Grok/Copilot GPT).
                 const format = resolveCustomApiFormat(provider, modelId);
@@ -14584,23 +14575,9 @@ Write it in the same language as the user's message (or the agent's reply if the
                     }
                 }
 
-                // Normalize model ID - handle cases where display name was used instead of actual ID
-                // e.g., "Default (recommended)" -> "default", "Opus" -> "opus"
-                // agy-acp is exempt: its model option *values* are display names ("Gemini 3 Pro"),
-                // and that exact string is what session/set_config_option expects back.
                 const isAgyAcp = provider.acpCommand === 'agy-acp';
-                // The CLI's own `agy acp` too: its ids are what it listed, and the first word
-                // of one is another model or none (Discord: 思维怪怪). Same for `dsh` whose
-                // option values are opaque JSON tuples `["provider","model"]` (X: @CNSA0422),
-                // and `pi-acp`, whose provider ids are case-sensitive.
-                const keepsModelId =
-                    isAgyCommand(provider.acpCommand) || isDshCommand(provider.acpCommand) || isPiCommand(provider.acpCommand) || modelId.startsWith('[');
-                let normalizedModelId = modelId;
-                if (!keepsModelId && (modelId.includes('(') || /^[A-Z]/.test(modelId))) {
-                    // Extract the first word and lowercase it
-                    normalizedModelId = modelId.split(/[\s(]/)[0].toLowerCase();
-                    console.log(`[ACP] Normalized model ID: "${modelId}" -> "${normalizedModelId}"`);
-                }
+                const normalizedModelId = acpAgentModelId(provider.acpCommand, modelId);
+                if (normalizedModelId !== modelId) console.log(`[ACP] Normalized model ID: "${modelId}" -> "${normalizedModelId}"`);
 
                 const acpModel = acpProvider.languageModel();
                 const rawModel = acpModel as unknown as AcpLanguageModelLike;
@@ -14754,7 +14731,11 @@ Write it in the same language as the user's message (or the agent's reply if the
     /** Provider (SDK) types whose APIs accept raw PDF file parts. */
     private static readonly PDF_CAPABLE_PROVIDER_TYPES = new Set(['anthropic', 'google', 'openai', 'copilot']);
 
-    private async processFilePartsToText(modelMessages: ModelMessage[], opts?: { pdfCapable?: boolean }): Promise<ModelMessage[]> {
+    private async processFilePartsToText(
+        modelMessages: ModelMessage[],
+        /** noPaths: whoever wrote has no tools and is not the user (#512) — no file is kept for tools, no path of this computer goes into the prompt. */
+        opts?: { pdfCapable?: boolean; noPaths?: boolean }
+    ): Promise<ModelMessage[]> {
         const decodeDataUrl = (dataUrl: string): { data: Buffer; isBase64: boolean } | undefined => {
             try {
                 if (!dataUrl.startsWith('data:')) return undefined;
@@ -14879,7 +14860,7 @@ Write it in the same language as the user's message (or the agent's reply if the
                 // does for local files — instead of an "omitted" placeholder.
                 // Byte-only clients (iOS, relay, chat bridges) had no path.
                 const saveForTools = async (mediaType: string, data: string | undefined): Promise<TextPart | undefined> => {
-                    if (!data) return undefined;
+                    if (!data || opts?.noPaths) return undefined;
                     try {
                         let bytes: Buffer | undefined;
                         if (data.startsWith('data:')) {
@@ -15084,7 +15065,7 @@ Write it in the same language as the user's message (or the agent's reply if the
                 newContent.push(trailingPlaceholder ?? part);
             }
 
-            processedMessages.push({ ...mm, content: await this.withAttachmentPathNotes(newContent) });
+            processedMessages.push({ ...mm, content: opts?.noPaths ? newContent : await this.withAttachmentPathNotes(newContent) });
         }
 
         return processedMessages;
@@ -17236,6 +17217,7 @@ Write it in the same language as the user's message (or the agent's reply if the
         try {
             const { id: sourceThreadId } = req.params;
             const { targetMessageId, title } = req.body as { targetMessageId: string; title?: string };
+            const side = askedSideChat((req.body as { side?: unknown }).side);
 
             if (!targetMessageId) {
                 return res.status(400).json({ error: 'targetMessageId is required' });
@@ -17293,6 +17275,17 @@ Write it in the same language as the user's message (or the agent's reply if the
                 {
                     metadata: {
                         branchOf: sourceThreadId,
+                        // How many copies the clients leave out: those with parts,
+                        // as the loop below makes them.
+                        ...(side
+                            ? {
+                                  side: {
+                                      parent: sourceThreadId,
+                                      base: sourceThread.messages.slice(0, targetIndex + 1).filter(m => m.message.parts?.length).length,
+                                      run: side.run,
+                                  },
+                              }
+                            : {}),
                         ...(srcGroup ? { threadGroup: srcGroup } : {}),
                         ...(srcBot ? { botChat: { botId: srcBot } } : {}),
                         // A context window set for the chat is this one's too.
@@ -19052,7 +19045,10 @@ Write it in the same language as the user's message (or the agent's reply if the
             if (totalTokens === undefined) {
                 // Scaled by this thread's measured wire/estimate ratio, or a fresh
                 // summary reads 45% and the next real request lands at 90%.
-                totalTokens = Math.round((estimateTotalContextTokens('', effectiveMessages) + this.fixedOverheadFor(threadId)) * this.wireRatioFor(threadId));
+                // An agent keeps its own context: what it compacted away is gone.
+                const counted =
+                    databaseService.getProviderByIdFromDatabaseOnly(parsed.providerId)?.type === 'acp' ? messagesSinceAgentCompaction(effectiveMessages) : effectiveMessages;
+                totalTokens = Math.round((estimateTotalContextTokens('', counted) + this.fixedOverheadFor(threadId)) * this.wireRatioFor(threadId));
             }
 
             const usagePercent = contextWindow > 0 ? (totalTokens / contextWindow) * 100 : 0;
@@ -21440,6 +21436,18 @@ Write it in the same language as the user's message (or the agent's reply if the
             }
         });
         // end go-bridge(weixin brain)
+        // #382: a message the plugin that carries the chat is to send, or a
+        // voice message that came through one (whisper.cpp lives here).
+        this.app.post('/__alma_go/pluginchannel-rt', async (req, res) => {
+            if (!authorized(req)) return res.status(403).end();
+            const body = asRecord(req.body);
+            if (body.op !== 'transcribe') return res.json(await sendToPluginChannel(body));
+            try {
+                res.json({ text: await transcribeVoiceFile(String(body.path ?? ''), body.skipCloud === true) });
+            } catch (error) {
+                res.json({ error: error instanceof Error ? error.message : String(error) });
+            }
+        });
         // go-bridge(threads, B22): the Go server serves GET /api/threads/:id,
         // branch, activate, message rollback and PUT /api/thread-briefs/config.
         // What they need from this process: the active generations, the
@@ -22698,6 +22706,9 @@ Write it in the same language as the user's message (or the agent's reply if the
                     source,
                     noTools,
                     ephemeralModel,
+                    // Go picked a model for this turn because the chat's own cannot answer:
+                    // the chat keeps its own.
+                    standInModel,
                     ephemeralContext,
                     fromQuickChat,
                     hummingbirdContext,
@@ -22858,6 +22869,7 @@ Write it in the same language as the user's message (or the agent's reply if the
                     noTools,
                     ...(readOnly === true ? { readOnly: true } : {}),
                     ephemeralModel,
+                    standInModel: standInModel === true,
                     userMessageMetadata,
                     ephemeralContext,
                     fromQuickChat,
@@ -25040,7 +25052,7 @@ Write it in the same language as the user's message (or the agent's reply if the
      * Every enabled `providerId:modelId` on this computer, in the order
      * GET /api/models lists them (DB providers, then plugin providers).
      */
-    private async listEnabledModelStrings(): Promise<string[]> {
+    private async listEnabledModelStrings(onPluginsUnread?: () => void): Promise<string[]> {
         const out: string[] = [];
         try {
             for (const provider of databaseService.getAllProviders()) {
@@ -25060,6 +25072,7 @@ Write it in the same language as the user's message (or the agent's reply if the
             }
         } catch (err) {
             console.warn('[Models] listing plugin provider models failed:', err);
+            onPluginsUnread?.();
         }
         return out;
     }
@@ -25077,15 +25090,28 @@ Write it in the same language as the user's message (or the agent's reply if the
         } catch {
             /* ignore */
         }
+        let pluginsUnread = false;
         const pick = await pickAutomatedTurnModel({
             threadModel: preferred || databaseService.getThreadById(threadId)?.model,
             defaultModel,
             recentThreadModels: () => databaseService.getRecentThreadModels(threadId),
-            enabledModels: () => this.listEnabledModelStrings(),
+            enabledModels: () =>
+                this.listEnabledModelStrings(() => {
+                    pluginsUnread = true;
+                }),
             resolveUnprefixed: id => this.resolveUnprefixedModel(id),
             isAllowed: m => checkModelAgainstBoundary(threadId, m) === null,
+            mightStillAnswer: m => {
+                if (m.startsWith('plugin:')) return pluginsUnread;
+                const at = m.indexOf(':');
+                return modelMightStillAnswer(
+                    databaseService.getAllProviders().find(p => p.id === m.slice(0, at)),
+                    m.slice(at + 1)
+                );
+            },
         });
-        if (pick && pick.source !== 'thread') console.log(`[${logTag}] thread ${threadId} has no usable model; using ${pick.model} (${pick.source})`);
+        if (pick?.source === 'thread-unlisted') console.log(`[${logTag}] thread ${threadId}: ${pick.model} is in no model list right now; kept`);
+        else if (pick && pick.source !== 'thread') console.log(`[${logTag}] thread ${threadId} has no usable model; using ${pick.model} (${pick.source})`);
         return pick?.model;
     }
 
@@ -26283,18 +26309,25 @@ Write it in the same language as the user's message (or the agent's reply if the
             const sqlite = databaseService.getSqlite();
             if (!sqlite) return;
 
-            // Find messages with stuck tool or reasoning states (only recent — within last 30 minutes)
+            // Find messages with stuck tool, reasoning or text states: recent ones (within the last
+            // 30 minutes), and those of a thread still marked generating however old they are — a
+            // reply's row is created when its turn starts, and a turn can run for hours (#652).
+            // Same as the Go server's staleRowsSQL (server-go/internal/startup).
             const cutoffTime = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+            const unfinishedPart = `(m.message LIKE '%"state":"input-available"%'
+                        OR m.message LIKE '%"state":"input-streaming"%'
+                        OR m.message LIKE '%"state":"streaming"%')`;
             const rows = sqlite
                 .prepare(
-                    `SELECT id, message FROM chat_messages
-                     WHERE (message LIKE '%"state":"input-available"%'
-                        OR message LIKE '%"state":"input-streaming"%'
-                        OR (message LIKE '%"type":"reasoning"%' AND message LIKE '%"state":"streaming"%'))
-                        AND created_at > ?
-                     ORDER BY created_at DESC LIMIT 100`
+                    `SELECT id, message FROM (
+                     SELECT m.id, m.message, m.created_at, 0 AS place FROM chat_threads t CROSS JOIN chat_messages m ON m.thread_id = t.id
+                        WHERE t.is_generating = 1 AND m.created_at <= ? AND ${unfinishedPart}
+                     UNION ALL
+                     SELECT m.id, m.message, m.created_at, 1 FROM chat_messages m
+                        WHERE m.created_at > ? AND ${unfinishedPart})
+                     ORDER BY place, created_at DESC LIMIT 100`
                 )
-                .all(cutoffTime) as Array<{ id: string; message: string }>;
+                .all(cutoffTime, cutoffTime) as Array<{ id: string; message: string }>;
 
             let fixed = 0;
             for (const row of rows) {
@@ -26310,7 +26343,7 @@ Write it in the same language as the user's message (or the agent's reply if the
                         updated = true;
                         return { ...part, state: 'output-error', errorText: 'Interrupted (app restarted)' };
                     }
-                    if (part.type === 'reasoning' && part.state === 'streaming') {
+                    if ((part.type === 'reasoning' || part.type === 'text') && part.state === 'streaming') {
                         updated = true;
                         return { ...part, state: 'done' };
                     }
@@ -26599,29 +26632,31 @@ Output ONLY the folder name, nothing else.`,
 
             const result = await generateText({
                 model: aiModel,
-                instructions: `You are a query optimizer for semantic memory search. Transform the user's message into English search terms.
+                instructions: `You are a query optimizer for semantic memory search. Turn the user's message into the words the wanted memory would be written in.
 
 ## Key Rules
-1. ALWAYS output in English, regardless of input language
+1. Write in the language of the user's message. Memories are kept in the language they were said in, so never translate
 2. Think: what stored facts would answer this question?
-3. Memories are stored like: "User's name is John", "User works as engineer", "User likes Python"
-4. For broad queries about the user, list multiple specific attributes
+3. Memories are stored like: "User's name is John", "用户在用 Go 重写支付服务", "The team chose PostgreSQL over MongoDB on 2026-03-02"
+4. Keep names, project names, file names, code identifiers, versions, error messages, numbers and dates exactly as written
+5. Keep a time range as it was said: "最近一周" stays "最近一周", it is not "this week". Never add a time the message doesn't have
+6. Only a broad question about the user as a person lists several attributes. Any other message keeps its own subject, with nothing narrowed and nothing added
 
 ## Examples
 
-"我叫什么" → "User's name is"
+"我叫什么" → "用户的名字是"
 "What's my job?" → "User works as occupation job"
-"我喜欢吃什么" → "User likes food eat"
-"介绍一下我" → "User's name is, User works as, User likes, User lives in"
-"Help me with React" → "User React programming frontend"
-"我住在哪里" → "User lives in location city"
-"Remember my favorite color?" → "User's favorite color is"
-"你还记得我的爱好吗" → "User's hobbies are, User likes"
-"Tell me about myself" → "User's name is, User works as, User lives in, User likes"
+"介绍一下我" → "用户的名字是，用户的工作是，用户喜欢，用户住在"
 "What do you know about me?" → "User's name, User works, User lives, User likes, User prefers"
+"最近一周我在做什么研发项目" → "用户最近一周在做的研发项目，研发进展"
+"2026年3月2日至6日 支付服务进展" → "2026年3月2日至6日 支付服务进展"
+"Why did we drop MongoDB?" → "decision to drop MongoDB, reason, what replaced it"
+"上次那个 ERR_CONN_RESET 是怎么解决的" → "ERR_CONN_RESET 的原因和解决办法"
+"What's left on parser-v2 since last month?" → "parser-v2 remaining work since last month"
+"Help me with React" → "User React programming frontend"
 
 ## Output
-English only. Match the storage format. No quotes around output.`,
+One line, in the language of the user's message. Match the storage format. No quotes around output.`,
                 messages: [
                     {
                         role: 'user',
@@ -27444,6 +27479,14 @@ Do NOT include any explanation, just output the title directly.${
             }
         }
 
+        // A group's notification is not what the user said (X: @0x0000001b).
+        const threadRows = databaseService.getMessagesByThreadId(threadId);
+        if (answersOthers(threadRows)) {
+            console.log("[Memory] Skipping - the turn answered somebody else's message, not the user's");
+            return emptyResult;
+        }
+        const othersIds = othersMessageIds(threadRows);
+
         const embeddingProvider = this.getEmbeddingProvider();
         if (!embeddingProvider) {
             console.log('[Memory] No embedding provider available for memory storage');
@@ -27513,7 +27556,7 @@ Do NOT include any explanation, just output the title directly.${
         if (memoryUserId) {
             const said = messages
                 .slice(-4)
-                .filter(m => m.role === 'user')
+                .filter(m => m.role === 'user' && !othersIds.has(m.id))
                 .map(m => this.extractTextFromUIMessage(m));
             const users = said.flatMap(t => [...t.matchAll(/\[id:(\d+)\]/g)].map(m => `${memoryPlatformForId(memoryPlatform, m[1])}:${m[1]}`));
             memoryGuest = isMemoryGuest(
@@ -27542,9 +27585,10 @@ Do NOT include any explanation, just output the title directly.${
             const conversationText = recentMessages
                 .map(m => {
                     const text = this.extractTextFromUIMessage(m);
-                    return `${m.role}: ${text}`;
+                    return `${othersIds.has(m.id) ? 'others' : m.role}: ${text}`;
                 })
                 .join('\n\n');
+            const othersHint = recentMessages.some(m => othersIds.has(m.id)) ? OTHERS_HINT : '';
 
             // Detect if this is a group chat thread — if so, only memorize the owner's info
             const { channelMappingService } = await import('./channels/channel-mapping');
@@ -27556,7 +27600,7 @@ Do NOT include any explanation, just output the title directly.${
 
             const userWordsOf = (ms: typeof messages) =>
                 ms
-                    .filter(m => m.role === 'user')
+                    .filter(m => m.role === 'user' && !othersIds.has(m.id))
                     .map(m => this.extractTextFromUIMessage(m))
                     .join('\n');
             const result = await generateText({
@@ -27564,6 +27608,7 @@ Do NOT include any explanation, just output the title directly.${
                 instructions:
                     MEMORY_SUMMARIZATION_PROMPT +
                     ownerHint +
+                    othersHint +
                     memoryLanguageLine(
                         // The last turns' words, else the whole conversation's,
                         // else the language most memories are in (Discord: Lifesign).
@@ -28665,8 +28710,9 @@ ${memoryList}`;
         // The model is persisted in the same write: a switch-back during that window
         // re-reads the thread and must not resurrect the previous model in the picker
         // (the next send would then silently use it). Ephemeral switches (image gen) excepted.
-        databaseService.updateThread(threadId, { isGenerating: true, ...(opts?.ephemeralModel ? {} : { model }) });
-        this.broadcastThreadSync('thread_generating', { id: threadId, isGenerating: true, model, ...(opts?.ephemeralModel ? { ephemeralModel: true } : {}) });
+        const once = opts?.ephemeralModel || opts?.standInModel;
+        databaseService.updateThread(threadId, { isGenerating: true, ...(once ? {} : { model }) });
+        this.broadcastThreadSync('thread_generating', { id: threadId, isGenerating: true, model, ...(once ? { ephemeralModel: true } : {}) });
 
         // Get the thread's workspace for tool execution context
         const thread = databaseService.getThreadById(threadId);
@@ -28844,6 +28890,24 @@ ${memoryList}`;
             }
         }
 
+        // Ends the turn before it starts, with the reason: the thread is already
+        // marked generating and would stay "thinking" for good.
+        const endWithoutFolder = (text: string) => {
+            if (this.activeGenerations.get(threadId) === abortController) this.activeGenerations.delete(threadId);
+            databaseService.updateThread(threadId, { isGenerating: false });
+            this.broadcastThreadSync('thread_generating', { id: threadId, isGenerating: false });
+            this.broadcastThreadSync('generation_error', { threadId, source: opts?.source, model, error: text });
+        };
+
+        // The chat's folder may be one macOS holds back until somebody answers its
+        // question on the Mac: every read there would wait for good, and with four
+        // of them so would every other chat's (postmortem 691, #585).
+        if (workspacePath && !workspaceHostId && !(await folderAnswers(workspacePath, 12_000))) {
+            console.error(`[Workspace] ${workspacePath} does not answer; ending the turn of thread ${threadId}`);
+            endWithoutFolder(silentFolderText(workspacePath));
+            throw new Error(silentFolderText(workspacePath));
+        }
+
         // If the thread still has no workspace, assign a temporary one. This must
         // happen regardless of message count: a tool-running turn without a real
         // workspace would otherwise fall back to the app's own directory (DEFAULT).
@@ -28882,6 +28946,11 @@ ${memoryList}`;
                         () => databaseService.createSessionWorkspace(hint, slugOverride),
                         () => databaseService.createTemporaryWorkspace()
                     );
+                    if (!(await folderAnswers(provisioned.path, 5000))) {
+                        const silent = provisioned;
+                        provisioned = databaseService.createTemporaryWorkspace();
+                        databaseService.deleteWorkspace(silent.id);
+                    }
                 }
                 console.log(`[Workspace] Provisioned session workspace: id=${provisioned.id}, path=${provisioned.path}`);
                 const updateResult = databaseService.updateThread(threadId, { workspaceId: provisioned.id });
@@ -28898,19 +28967,10 @@ ${memoryList}`;
                 console.log(`[Workspace] Session workspace ready for thread ${threadId}: ${workspacePath}`);
             } catch (error) {
                 // No folder could be made for the chat (Windows Defender's Controlled
-                // Folder Access refusing Documents, a full or read-only disk). The
-                // thread is already marked generating: end the turn with the reason
-                // instead of leaving it "thinking" for good (Discord: bang).
+                // Folder Access refusing Documents, a full or read-only disk): end the
+                // turn with the reason (Discord: bang).
                 console.error(`[Workspace] Could not create a workspace for thread ${threadId}:`, error);
-                if (this.activeGenerations.get(threadId) === abortController) this.activeGenerations.delete(threadId);
-                databaseService.updateThread(threadId, { isGenerating: false });
-                this.broadcastThreadSync('thread_generating', { id: threadId, isGenerating: false });
-                this.broadcastThreadSync('generation_error', {
-                    threadId,
-                    source: opts?.source,
-                    model,
-                    error: workspaceFailureText(error),
-                });
+                endWithoutFolder(workspaceFailureText(error));
                 throw error;
             }
         }
@@ -29051,8 +29111,8 @@ ${memoryList}`;
 
         // Force disable all tools and skills for image generation models (e.g., nano-banana)
         // These models generate images and should not have access to tools or skills
-        const forceNoTools = isImageOnlyModelName(modelId);
-        if (forceNoTools) {
+        const imageOnlyModel = isImageOnlyModelName(modelId);
+        if (imageOnlyModel) {
             console.log(`[Tools] Force-disabling all tools and skills for image generation model: ${modelId}`);
         }
 
@@ -29186,6 +29246,22 @@ ${memoryList}`;
         // enabledMCPServerIds) start active, whole: no analysis picks them
         // (Discord: dcca233 — a cron run could not use MCP).
         const cronMcpTools = threadForAnalysis && isCronThread(threadForAnalysis) ? mcpToolsForAnalysis.map(t => t.id) : [];
+        // Everything is switched off for this turn: no tools and the short prompt (plainChat.ts).
+        const plainChat = isPlainChat({
+            toolKeys: opts?.toolKeys,
+            enabledMCPServerIds: opts?.enabledMCPServerIds,
+            source: opts?.source,
+            acp: provider?.type === 'acp',
+            headless: headlessRun,
+            isolated: isolatedRun,
+            cron: !!threadForAnalysis && isCronThread(threadForAnalysis),
+            lead: isLeadThread(threadId),
+            artifacts: !!threadForAnalysis?.enableArtifacts,
+            threadSkillIds,
+            messages: turn.messages,
+            claude: isClaudeModel(effectiveProviderType, provider?.type === 'custom' ? resolveCustomApiFormat(provider, modelId) : '', modelId),
+        });
+        const forceNoTools = imageOnlyModel || plainChat;
 
         _perfPhase('pre-analysis setup');
 
@@ -29599,11 +29675,12 @@ ${memoryList}`;
             workspacePath: turn.workspacePath,
             workspaceHostId: turn.workspaceHostId,
             now,
-            crewCatalog: !isolatedRun && subagentsEnabled() ? getManagedAgentCatalogPrompt(undefined, { requireDelegationEnabled: false }) : null,
+            crewCatalog: !isolatedRun && !plainChat && subagentsEnabled() ? getManagedAgentCatalogPrompt(undefined, { requireDelegationEnabled: false }) : null,
             headless: headlessRun,
             // An ACP agent brings its own tools and persona: a short head (turn-prompt.ts).
             acp: provider?.type === 'acp',
             ...(isolatedRun ? { isolated: true } : {}),
+            ...(plainChat ? { plainChat: true } : {}),
         };
         const sentAtTimeZone = opts?.userMessageMetadata?.sentAtTimeZone;
         const guideRequest = () => ({
@@ -29654,7 +29731,7 @@ ${memoryList}`;
             promptSection(sections, 'skills', () => turnSkillsGoBody(turnSkillsRequest));
             if (!toolsInGoFrame) promptSection(sections, 'guide', () => turnGuideGoBody(guideRequest()));
             promptSection(sections, 'channel', () => turnChannelGoBody(opts?.source));
-            promptSection(sections, 'project', () => projectContextGoBody(threadId));
+            promptSection(sections, 'project', () => projectContextGoBody(threadId, provider?.type === 'acp'));
             promptSection(sections, 'refs', () => turnRefsGoBody(threadId, turn.messages));
             // G7a: Go composes the head from these answers (and turn_tools' guide).
             if (Object.keys(sections).length > 0) {
@@ -29687,7 +29764,8 @@ ${memoryList}`;
         // What grows as the thread goes on (the picked skills, the cards of the
         // objects mentioned) stays out of the system prompt, which is in front
         // of the whole history: once blocks of the dynamic context (turnContext.ts).
-        const onceContext: string[] = [];
+        // The mood's rules come first (mood-once.ts).
+        const onceContext: string[] = [...(basePrompt.once ?? [])];
         // Today's time clues (turn-guide.ts): a once block, before the references.
         let turnClues = '';
         const turnGuide = async (framed?: { result?: { prompt: string; clues?: string }; fallback?: string }) => {
@@ -29778,6 +29856,8 @@ ${memoryList}`;
         selectedTools = toolSet.selectedTools;
         const skillAllow = toolSet.skillAllow;
         if (toolSet.keys) ({ effectiveToolKeys, initialActiveTools } = toolSet.keys);
+        // New picks a long thread names instead of loading (GitHub #670); a gated turn's tools are the gate's.
+        const laterTools = opts?.readOnly || isLeadThread(threadId) ? '' : laterToolsBlock(toolSet.keys?.laterTools);
         // Lead mode (docs/lead.md): the lead directs; whatever the gates above let in, it holds no tool that does the work.
         if (toolSet.keys) ({ tools: selectedTools, effectiveToolKeys, initialActiveTools } = leadToolGate(threadId, selectedTools, { effectiveToolKeys, initialActiveTools }));
         // A side question (readOnlyTurn.ts): it reads to answer, and does nothing else.
@@ -29806,7 +29886,7 @@ ${memoryList}`;
         // collaborators (delegation preference), defaults and boundary — every
         // thread of the project carries it. Empty for cardless projects.
         try {
-            const projectContext = await buildProjectContext(threadId, goPrompt?.project);
+            const projectContext = await buildProjectContext(threadId, goPrompt?.project, provider?.type === 'acp');
             if (projectContext) systemPrompt = `${systemPrompt}\n\n${projectContext}`;
         } catch (cardErr) {
             console.warn('[ProjectCard] context render failed:', cardErr instanceof Error ? cardErr.message : cardErr);
@@ -29826,8 +29906,7 @@ ${memoryList}`;
             };
             const referencedObjects = await buildTurnReferencedObjectsContext(threadId, turn.messages, pinnedRefs, goPrompt?.refs);
             if (referencedObjects) {
-                if (provider?.type === 'acp') systemPrompt = `${systemPrompt}\n\n${referencedObjects}`;
-                else onceContext.push(...referenceContextBlocks(referencedObjects));
+                onceContext.push(...referenceContextBlocks(referencedObjects));
                 rearview.visit(`turn:${threadId}`, 'reference');
             }
         } catch (refErr) {
@@ -29836,6 +29915,7 @@ ${memoryList}`;
 
         // G7a (shadow): Go's head of the system prompt against this one.
         compareGoHead(threadId, goPrompt?.head ?? goTools?.head, { systemPrompt, dynamicContext, once: onceContext });
+        if (laterTools) onceContext.push(laterTools); // after the head, which Go composes before it knows the tools
 
         // Keep messages as-is (no longer injecting system messages into the array),
         // except `alma thread notify` notices: the model reads each as a
@@ -30318,6 +30398,8 @@ ${memoryList}`;
         // normalizeMessagesForConversion drops only role- or parts-less
         // messages and hollow assistants, so these are its user messages' ids.
         let normalizedUserIds = messagesWithMemory.filter(m => m.role === 'user' && m.parts).map(m => m.id);
+        // A chat of other people that a plugin carries: see processFilePartsToText.
+        const noPaths = opts?.source === 'plugin-channel' && !!(opts?.noTools || forceNoTools);
         const turnHistoryRequest = { messages: messagesWithMemory, tools: selectedTools, visionInput: turnVisionInput, galleryCacheDir: this.galleryCacheDir };
         // The history conversion and what follows it (the user's files, the
         // vision relay, the image strip), as one step.
@@ -30342,17 +30424,18 @@ ${memoryList}`;
             });
             // The user's files are saved and their paths recorded, whatever
             // this model can read (turnAttachments.ts).
-            if (turnUserMessages(messagesWithMemory.map(m => ({ id: m.id, message: m }))).some(r => filePartsOf(r.message).length)) {
+            if (!noPaths && turnUserMessages(messagesWithMemory.map(m => ({ id: m.id, message: m }))).some(r => filePartsOf(r.message).length)) {
                 await this.recordTurnAttachments(threadId).catch(e => console.warn('[attachments] record failed:', e));
             }
             modelMessages = await this.processFilePartsToText(modelMessages, {
                 pdfCapable: APIServer.PDF_CAPABLE_PROVIDER_TYPES.has(effectiveProviderType || ''),
+                noPaths,
             });
             // A long thread's oldest images go out as paths, half the threshold at
             // a time; Settings → Chat → Advanced sets the threshold (imageOffload.ts).
             modelMessages = await offloadOldImages(
                 modelMessages,
-                (bytes, mediaType, filename) => materializeAttachment(this.attachmentsDir, bytes, filename, mediaType),
+                async (bytes, mediaType, filename) => (noPaths ? undefined : materializeAttachment(this.attachmentsDir, bytes, filename, mediaType)),
                 imageOffloadAt(parsedSettings?.chat?.imageOffloadAt)
             );
 
@@ -30395,7 +30478,7 @@ ${memoryList}`;
         // G247: with no remote workspace (withRemoteCopy), Go's runner also
         // runs the steps after a history with gallery-cache file parts.
         const historyImages = () =>
-            GO_TURN_HISTORY_IMAGES
+            GO_TURN_HISTORY_IMAGES && !noPaths
                 ? {
                       imageOffloadAt: imageOffloadAt(parsedSettings?.chat?.imageOffloadAt),
                       attachmentsDir: this.attachmentsDir,
@@ -30499,12 +30582,13 @@ ${memoryList}`;
                 console.log(`[Generation] thread ${threadId}: turn stopped or superseded during prepare; not marking it generating with ${model}`);
                 return;
             }
-            databaseService.updateThread(threadId, { isGenerating: true, ...(opts?.ephemeralModel ? {} : { model }) });
+            const once = opts?.ephemeralModel || opts?.standInModel;
+            databaseService.updateThread(threadId, { isGenerating: true, ...(once ? {} : { model }) });
             this.broadcastThreadSync('thread_generating', {
                 id: threadId,
                 isGenerating: true,
                 model,
-                ...(opts?.ephemeralModel ? { ephemeralModel: true } : {}),
+                ...(once ? { ephemeralModel: true } : {}),
             });
         };
         if (!presendInGo) markGenerating();
@@ -32554,11 +32638,15 @@ ${memoryList}`;
                         );
                         return { kind: 'compacted', messages: sanitizeStatelessResponseMessages(compactionResult.messages), staleSignatures };
                     }
-                    // Compute which UIMessages were compacted with the SAME
-                    // budget-aware algorithm the live compaction used — the
-                    // turn-based split marked a different set of rows than what
-                    // was actually summarized.
-                    const keepStartIndex = getClearingAwareKeepIndex(uiMessagesForCompaction, keepRecentMessages, stepTargetTokenLimit, threadId).index;
+                    // The rows of the turns this compaction summarized, read off
+                    // its own split. A second split priced over the rows alone
+                    // kept more of them than the request did.
+                    const keepStartIndex = getRowsKeepIndex(
+                        uiMessagesForCompaction,
+                        messagesForCompaction,
+                        compactionResult.compactedCount,
+                        turnHistoryModelCount
+                    );
                     const compactedUiMessages = uiMessagesForCompaction.slice(0, keepStartIndex);
                     const compactedMessageIds = compactedUiMessages.map(m => m.id);
 
@@ -33188,9 +33276,14 @@ ${memoryList}`;
                     // Replayed thinking whose prefix changed would 400 the whole request.
                     // G4a: blocks a Go turn produced are bound in Go's ledger.
                     if (stepArgs.stepNumber === 0) await pullGoThinkingLedger(signaturesInModelMessages(stepResult.messages ?? stepArgs.messages));
+                    // The provider's own type decides whether thinking is bound to
+                    // the prefix: effectiveProviderType is only the SDK family
+                    // speaking the wire, and kimi-coding-plan's is "anthropic"
+                    // (goTurnSdkTypes), which made this guard always true for a
+                    // Kimi coding plan.
                     const bound = dropUnboundThinking(
                         stepResult.messages ?? stepArgs.messages,
-                        signature => bindsThinking(effectiveProviderType) && thinkingBindingLedger.isStale(signature, turnSystemHash)
+                        signature => bindsThinking(provider?.type) && thinkingBindingLedger.isStale(signature, turnSystemHash)
                     );
                     if (bound.dropped) {
                         stepResult.messages = bound.messages;
@@ -44912,7 +45005,7 @@ ${result.logs}
                 }
                 const pricing = this.resolveModelPricing(model);
                 if (!pricing) return 0;
-                return calculateCost(
+                return calculateCostOfTotals(
                     {
                         inputTokens: usage.inputTokens ?? 0,
                         outputTokens: usage.outputTokens ?? 0,
@@ -47158,7 +47251,7 @@ Return a JSON array of 4-5 suggestion strings.`;
                     cachedInputTokens: row.cachedTokens,
                     cacheWriteInputTokens: row.cacheWriteTokens,
                 };
-                const costResult = calculateCost(tokenUsage, pricing);
+                const costResult = calculateCostOfTotals(tokenUsage, pricing);
                 const cost = costResult.totalCost;
                 const pricingStatus = pricingCacheReady ? pricingStatusOf(pricing) : 'unknown';
 

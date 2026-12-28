@@ -2834,12 +2834,20 @@ export class HerdrCoreSource {
                     return { ok: true };
                 });
 
-            case 'workspace.rename':
-                await this.findSpace(String(params.workspace_id ?? ''));
+            case 'workspace.rename': {
+                const space = await this.findSpace(String(params.workspace_id ?? ''));
                 return this.editLayout(spaces => {
-                    for (const s of spaces) if (s.id === fromCoreId(String(params.workspace_id))) s.name = String(params.label ?? '');
+                    const name = String(params.label ?? '');
+                    const inWindow = spaces.filter(s => s.id === fromCoreId(String(params.workspace_id)));
+                    for (const s of inWindow) s.name = name;
+                    // One only its terminals name: a workspace of another
+                    // computer. The window has no place for its name, so it is
+                    // given one; the rename had said ok and changed nothing
+                    // (Discord: kars).
+                    if (!inWindow.length) spaces.push({ ...space, name });
                     return { ok: true };
                 });
+            }
 
             case 'tab.move': {
                 const { space } = await this.findTab(String(params.tab_id ?? ''));

@@ -619,7 +619,11 @@ func (a *App) botIMBubble(c *ui.Context, p *theme.Palette, ts *threadState, r *b
 				}
 				if strings.Contains(pt.MediaType, "image") {
 					maxH := min(float32(botIMImgMaxH), imgMaxW)
-					a.msgImageFit(c, p, ts, pt.URL, pt.Filename, imgMaxW, maxH, botIMImgR, false)
+					u, name, draw := a.msgShown(r.msg.Message.Parts, i) // msg_joined.go
+					if !draw {
+						continue
+					}
+					a.msgImageFit(c, p, ts, u, name, imgMaxW, maxH, botIMImgR, false)
 					continue
 				}
 				a.botIMFile(c, p, pt, fg, r.s.self)

@@ -85,9 +85,12 @@ type cmpState struct {
 	compactView map[string]*bool
 
 	lastEffort string
-	lastFast   *bool
-	lastUltra  bool
-	prefsRead  bool
+	// effortUnsent: lastEffort was chosen here and the server has not taken
+	// it yet (rc_effort.go).
+	effortUnsent bool
+	lastFast     *bool
+	lastUltra    bool
+	prefsRead    bool
 
 	mcpServers   []api.MCServer
 	skillList    []api.SKSkill
@@ -269,7 +272,7 @@ func (a *App) cmpReadPrefs() {
 	}
 	for _, e := range cmpEffortOrder {
 		if e == pr.LastReasoningEffort {
-			s.lastEffort = e
+			s.lastEffort, s.effortUnsent = e, true // rc_effort.go: told to the server once
 		}
 	}
 	s.lastFast = pr.LastFastMode
@@ -776,7 +779,7 @@ func (a *App) cmpEffort(key string, m *api.CmpModel) string {
 
 func (a *App) cmpSetEffort(key, e string) {
 	a.cmp.effort[key] = e
-	a.cmp.lastEffort = e
+	a.cmp.lastEffort, a.cmp.effortUnsent = e, true
 	a.cmpWritePrefs()
 	a.cmpPublishEffort()
 	a.cmpPatchThread(key, map[string]any{"reasoningEffort": e})
@@ -1525,7 +1528,7 @@ func (a *App) cmpSendNow(key string) {
 			a.cmp.sendAll = map[string]bool{}
 		}
 		a.cmp.sendAll[key] = true
-		a.stop(key)
+		a.stopWith(key, true)
 		return // the generating→false transition flushes
 	}
 	if a.cmpCompacting(key) {

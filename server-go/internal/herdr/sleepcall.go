@@ -52,6 +52,11 @@ type SleepCalls struct {
 	// does not find the session file, matching restart.go.
 	PaneAccount func(paneID string) AgentAccount
 
+	// Woken hears the permission mode a sleeping agent was started again
+	// with, before its sleeping entry, which held it, is put away (nil:
+	// nobody).
+	Woken func(paneID, mode string)
+
 	// Prompted hears of each message on its way to a pane (nil: nobody).
 	Prompted func(pane, text string)
 	// Notice leaves a line in a chat's terminal once its agent is asleep,
@@ -259,6 +264,13 @@ func (c *SleepCalls) wake(paneID string) error {
 			if c.readyIn(paneID) {
 				break
 			}
+		}
+		mode := launch.PermissionMode
+		if mode == "" && HasExplicitPermissionFlag(agent, launch.Flags) {
+			mode = ParsePermissionMode(PermissionModeFromArgs(agent, launch.Flags))
+		}
+		if c.Woken != nil && mode != "" {
+			c.Woken(paneID, mode)
 		}
 	}
 	c.Asleep.Wake(paneID, -1)

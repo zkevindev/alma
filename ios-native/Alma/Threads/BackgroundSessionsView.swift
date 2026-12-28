@@ -12,12 +12,10 @@ struct BackgroundSessionsView: View {
 
     private var sessions: [ChatThread] {
         let q = query.trimmingCharacters(in: .whitespaces)
+        let search = ChatSearch(q, projects: app.threadProjects)
         return app.threads
             .filter { $0.isBackgroundRun && !app.isFavorited($0) && $0.sidebarPinSlot == nil }
-            .filter { t in
-                q.isEmpty || t.displayTitle.localizedCaseInsensitiveContains(q)
-                    || (app.workspace(for: t)?.displayName.localizedCaseInsensitiveContains(q) ?? false)
-            }
+            .filter { q.isEmpty || search.finds($0) }
             .sorted { $0.updatedAt > $1.updatedAt }
     }
 

@@ -117,6 +117,8 @@ type paletteTexts struct {
 	searchFailed   string
 	recent         string
 	removeRecent   string
+	on             string
+	off            string
 	actions        string
 	quickActions   string
 	settings       string
@@ -139,6 +141,8 @@ func paletteTextLoad() paletteTexts {
 		searchFailed:   i18n.T("commandPalette.searchFailed", "Couldn't search conversations. Type again to retry."),
 		recent:         i18n.T("commandPalette.group.recent", "Recent Searches"),
 		removeRecent:   i18n.T("commandPalette.removeRecent", "Remove from history"),
+		on:             i18n.T("commandPalette.on", "On"),
+		off:            i18n.T("commandPalette.off", "Off"),
 		actions:        i18n.T("commandPalette.group.actions", "Actions"),
 		quickActions:   i18n.T("commandPalette.group.quickActions", "Quick Actions"),
 		settings:       i18n.T("navigation.settings", "Settings"),

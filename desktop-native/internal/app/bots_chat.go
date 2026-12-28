@@ -255,8 +255,16 @@ func (a *App) botRoomBanner(c *ui.Context, p *theme.Palette, ts *threadState) {
 						bg = p.Foreground.Alpha(.08)
 						border = col.Alpha(.75)
 					}
-					chip := ui.Row(c.Key("rm-mem-"+m.BotID)).Padding(2.5, 8).Gap(5).AlignItems(ui.Center).
-						Radius(999).Background(bg).Border(1, border)
+					chip := ui.ButtonBase(c.Key("rm-mem-"+m.BotID)).Padding(2.5, 8).Gap(5).AlignItems(ui.Center).
+						Radius(999).Border(1, border).Label(m.Name)
+					if chip.Hovered() {
+						bg = p.Foreground.Alpha(.08)
+					}
+					chip.Background(bg).Transition(colorFade(hoverDuration))
+					if chip.Clicked() {
+						a.botsOpenEditor(m.BotID) // its model and the rest
+					}
+					a.botRoomMemberTip(c, p, chip, room, &m)
 					chip.Children(func() {
 						// A speaking bot's state is a pulsing dot on its avatar;
 						// the turn's clock and the spinner live in the capsule
@@ -271,6 +279,13 @@ func (a *App) botRoomBanner(c *ui.Context, p *theme.Palette, ts *threadState) {
 						label := m.Name
 						label += botRoomRoleSuffix(room.Mode, m.Role)
 						ui.Text(c, label).FontSize(textXs).LineHeight(lhXs).TextColor(p.Foreground).Unselectable()
+						// Who runs on what, while the members are being looked at.
+						if a.bots.roomMemberAddOpen == room.ThreadID {
+							if name, _ := a.botRoomModel(room, m.BotID); name != "" {
+								ui.Text(c, name).FontSize(textXs).LineHeight(lhXs).TextColor(p.MutedForeground).
+									MaxWidth(160).MaxLines(1).Ellipsis("…").Unselectable()
+							}
+						}
 					})
 				}
 				// Add member toggle button
@@ -373,6 +388,9 @@ func (a *App) botRoomBanner(c *ui.Context, p *theme.Palette, ts *threadState) {
 						}
 					}
 				}
+				if d6SmButton(c.Key("rm-create"), p, btnGhost, T("settings.bots.createBot", "Create Bot")+"…", false).Clicked() {
+					a.botRoomCreateOpen(room.ThreadID)
+				}
 			})
 		}
 
@@ -381,6 +399,7 @@ func (a *App) botRoomBanner(c *ui.Context, p *theme.Palette, ts *threadState) {
 			a.botRoomGoalBoard(c, p, room, g)
 		}
 	})
+	a.botRoomCreateDialog(c, p, room)
 }
 
 func (a *App) botRoomGoalBoard(c *ui.Context, p *theme.Palette, room *api.BotRoom, g *api.BotGoal) {

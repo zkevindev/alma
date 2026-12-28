@@ -1178,6 +1178,9 @@ type TurnEnteredFacts struct {
 	Model                                     string
 	Source, CronRunID, CronAttemptID          any
 	HasSource, HasCronRunID, HasCronAttemptID bool
+	// StandIn is data.standInModel: Model answers this turn because the
+	// chat's own could not; the chat is not moved to it.
+	StandIn bool
 }
 
 // TurnAfterTurn is the finish's afterTurn: the steps due and the message

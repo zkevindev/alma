@@ -1824,7 +1824,22 @@
         },
         "channels": {
             "title": "Kênh",
-            "showInChatList": "Hiện cuộc trò chuyện kênh trong danh sách trò chuyện"
+            "showInChatList": "Hiện cuộc trò chuyện kênh trong danh sách trò chuyện",
+            "plugin": {
+                "off": "Plugin kết nối mạng này chưa chạy",
+                "empty": "Gửi một tin nhắn tới tài khoản này, cuộc trò chuyện sẽ hiện ở đây để bạn cho phép",
+                "waiting": "Đang chờ bạn cho phép",
+                "private": "Trò chuyện riêng",
+                "group": "Nhóm",
+                "mine": "Đây là tôi",
+                "mineHint": "Bot dùng bộ nhớ và không gian làm việc của nó ở đây. Hãy để tắt với người khác",
+                "allow": "Cho phép",
+                "onMention": "Trả lời khi được nhắc đến",
+                "always": "Trả lời mọi tin nhắn",
+                "tools": "Cho bot dùng công cụ ở đây",
+                "toolsHint": "Khi đó bất kỳ ai nhắn trong cuộc trò chuyện này đều có thể khiến bot chạy lệnh và đọc tệp trên máy tính này",
+                "noBot": "Bot này đã bị xóa. Hãy chọn bot khác"
+            }
         },
         "providers": {
             "title": "Nhà cung cấp",
@@ -3041,6 +3056,7 @@
             "deliverAlma": "Kết quả được giữ trong cuộc trò chuyện của tác vụ.",
             "chatId": "Chat ID",
             "noChats": "Chưa có cuộc trò chuyện: nhắn cho bot một lần, hoặc nhập chat ID.",
+            "noPluginChats": "Chưa có cuộc trò chuyện nào được phép: hãy cho phép trong Cài đặt → Kênh.",
             "weixin": "WeChat",
             "saved": "Đã lưu",
             "new": "Tác vụ mới",
@@ -4222,6 +4238,7 @@
             },
             "channels": "Kênh",
             "channelsHint": "Các cuộc trò chuyện ở đây tiếp nối cuộc trò chuyện của bot này trong Alma — một ngữ cảnh ở mọi nơi.",
+            "pluginChatsHint": "Các cuộc trò chuyện của plugin giữ một cuộc trò chuyện riêng với bot.",
             "unbind": "Bỏ liên kết",
             "noChannels": "Chưa có cuộc trò chuyện nào — hãy nhắn cho bot Telegram, Discord, Feishu hoặc WeChat trước.",
             "bindById": "Thêm theo ID cuộc trò chuyện…",
@@ -5350,6 +5367,8 @@
     },
     "commandPalette": {
         "openBeside": "Mở bên cạnh",
+        "on": "Bật",
+        "off": "Tắt",
         "removeRecent": "Xoá khỏi lịch sử",
         "placeholder": "Tìm cuộc trò chuyện, tệp, cài đặt, thao tác...",
         "searching": "Đang tìm...",
@@ -6824,12 +6843,24 @@
             "oldCore": "Herdr Core trên {{name}} quá cũ. Alma có thể cập nhật nó ở đó.",
             "installAdd": "Cài đặt và thêm",
             "updateAdd": "Cập nhật và thêm",
-            "unreachable": "Không thể kết nối tới {{name}}: {{error}}. Hãy kiểm tra rằng “ssh {{name}}” đăng nhập mà không hỏi mật khẩu.",
+            "unreachable": "Không thể kết nối tới {{name}}: {{error}}. Hãy kiểm tra rằng “ssh {{name}}” chạy được trong terminal.",
             "alreadyAdded": "Máy tính đó đã được thêm rồi.",
             "nameTaken": "Máy tính khác đã dùng tên đó.",
             "badName": "Dùng chữ cái a–z, chữ số, - _ và . trong tên.",
             "noCore": "SSH cần Herdr Core đang chạy trên máy tính này.",
-            "installFailed": "Không thể cài Herdr Core trên {{name}}: {{error}}"
+            "installFailed": "Không thể cài Herdr Core trên {{name}}: {{error}}",
+            "password": "Mật khẩu",
+            "passwordOnce": "Chỉ dùng một lần để đặt khoá SSH của máy tính này lên {{name}}. Alma không lưu lại.",
+            "newKey": "Lần đầu kết nối tới {{name}}. Khoá của máy đó:",
+            "signInAdd": "Đăng nhập và thêm",
+            "trustAdd": "Tin cậy và thêm",
+            "wrongPassword": "{{name}} không chấp nhận mật khẩu đó.",
+            "keysOnly": "{{name}} chỉ nhận khoá SSH. Hãy đặt khoá SSH của máy tính này lên đó rồi thêm lại.",
+            "needsCode": "{{name}} yêu cầu nhiều hơn mật khẩu. Hãy đặt khoá SSH của máy tính này lên đó rồi thêm lại.",
+            "keyChanged": "Khoá của {{name}} khác với khoá máy tính này đã biết. Nếu máy đó được cài lại, hãy xoá khoá cũ khỏi ~/.ssh/known_hosts rồi thêm lại.",
+            "keyLocked": "Khoá SSH của máy tính này có cụm mật khẩu. Hãy thêm nó vào ssh-agent rồi thử lại.",
+            "keyFailed": "Không thể đặt khoá SSH của máy tính này lên {{name}}: {{error}}",
+            "keyRefused": "Khoá SSH của máy tính này đã có trên {{name}}, nhưng vẫn không vào được. Hãy kiểm tra cài đặt SSH ở đó."
         },
         "manage": {
             "title": "Máy tính",
@@ -7286,6 +7317,9 @@
             "forceQuit": "Buộc thoát (⌥⌘Esc)",
             "lockScreen": "Khoá màn hình (⌃⌘Q)",
             "stats": "Hiện thống kê",
+            "privacy": "Màn hình riêng tư",
+            "privacyLifted": "Đã tắt trên máy tính",
+            "privacyFailed": "Máy tính này không bật được màn hình riêng tư",
             "openInBrowser": "Mở trong trình duyệt",
             "substitutes": "⌥Tab gửi ⌘Tab, ⌃⌘Space gửi ⌘Space",
             "offline": "Vắng mặt",
@@ -7386,6 +7420,7 @@
             "sessionShared": "Một thẻ {{name}} khác trong thư mục này, {{panes}}, có thể đã bắt đầu cùng một phiên ({{thread}}), nên Alma không đoán xem phiên thuộc ngăn nào. Hãy gửi tin nhắn trong ngăn này hoặc đóng thẻ kia, và Alma sẽ nhận phiên phản hồi.",
             "sessionNotStarted": "Chưa có phiên {{name}} nào trong thư mục này được bắt đầu kể từ khi ngăn này mở.",
             "sessionUnknownAgent": "Alma chưa xác định được ngăn này đang ở phiên {{name}} nào.",
+            "sessionNotSaved": "{{name}} này được khởi động với --no-session nên không lưu cuộc trò chuyện, không có gì để hiển thị ở đây. Hãy dùng chế độ xem màn hình thay thế.",
             "sessionPane": "Ngăn {{pane}}",
             "sessionLookedIn": "Đã tìm trong {{dirs}}",
             "commandOnTerminal": "Hiển thị trên terminal",
@@ -8023,7 +8058,8 @@
             "last": "Chiến dịch gần nhất",
             "mvp": "MVP {{name}}",
             "retreat": "Rút lui",
-            "paused": "Đã tạm dừng"
+            "paused": "Đã tạm dừng",
+            "stopped": "Đã dừng"
         },
         "role": {
             "cmd": "Chỉ huy",
@@ -8097,7 +8133,27 @@
             "pick": "Chọn",
             "title": "{{name}} giờ là {{rank}}",
             "desc": "Chọn một kỹ năng; nó sẽ áp dụng cho mọi chiến dịch.",
-            "skip": "Bỏ qua"
+            "skip": "Bỏ qua",
+            "text": {
+                "tests-first": "Chạy bài kiểm thử của phần mình trước khi nộp và cho biết bao nhiêu bài đạt.",
+                "small-diffs": "Mỗi commit chỉ làm một việc, không sửa kèm thứ khác.",
+                "read-neighbours": "Đọc các giao diện mình gọi trước khi thay đổi chúng.",
+                "ask-with-options": "Khi bị kẹt, hỏi một lần kèm hai phương án thay vì dừng lại.",
+                "steps": "Chia công việc thành các bước có thể kiểm tra từng bước.",
+                "notes": "Để lại ghi chú ba dòng về điều đã đổi và lý do.",
+                "migrations": "Kèm migration cho mỗi thay đổi lược đồ.",
+                "run-all": "Tự chạy mọi mục tiêu, không chỉ những mục đã đổi.",
+                "one-list": "Gửi lại một danh sách gồm mọi lỗi, không nêu từng lỗi một.",
+                "diff-first": "Đọc toàn bộ diff trước khi chạy bất cứ thứ gì.",
+                "edge-cases": "Kiểm tra đầu vào rỗng, rất lớn và Unicode trên mọi nhánh đã đổi.",
+                "map-tests": "Liệt kê lệnh kiểm thử của từng phần và thời gian chạy.",
+                "hot-files": "Nêu các tệp mà nhiều thành viên sẽ cùng sửa.",
+                "entry-points": "Lập bản đồ từ các điểm vào, không phải từ cây thư mục.",
+                "contracts-first": "Chốt các giao diện dùng chung ở vòng 1, trước khi có ai xây dựng trên đó.",
+                "fewer-asks": "Gộp các câu hỏi cho người dùng vào một lần.",
+                "budget-check": "Kiểm tra chi phí ở mỗi vòng và rút gọn kế hoạch trước khi vượt mức.",
+                "parallel": "Khởi động cùng lúc mọi thành viên không phụ thuộc nhau."
+            }
         },
         "busyShort": "Đang thao tác",
         "unit": {
@@ -8179,6 +8235,9 @@
             "ignore": "Bỏ qua"
         },
         "pause": "Tạm dừng tất cả",
+        "pauseTip": "Mọi người làm xong bước hiện tại rồi chờ.",
+        "stop": "Dừng tất cả",
+        "stopTip": "Kết thúc ngay việc của mọi người. Không ai làm tiếp cho đến khi bạn bấm Tiếp tục.",
         "resume": "Tiếp tục",
         "ask": {
             "title": "hỏi",
@@ -8201,6 +8260,7 @@
             "reinforce": "tăng cường cho {{name}}",
             "withdraw": "đã rút lui",
             "paused": "Đội ngũ đã tạm dừng",
+            "stopped": "Đội ngũ đã dừng",
             "resumed": "Đội ngũ đã tiếp tục",
             "failed": "Tổng kết: {{n}}/{{of}} mục tiêu thất bại",
             "debrief": "Tổng kết"
@@ -8285,6 +8345,9 @@
             "roleLead": "Trưởng",
             "roleReviewer": "Duyệt",
             "addMember": "+ Thành viên",
+            "modelOwn": "{{model}} · đặt cho bot này",
+            "modelRoom": "{{model}} · mô hình của phòng",
+            "modelDefault": "{{model}} · mô hình mặc định",
             "done": "Xong",
             "resume": "Tiếp tục",
             "pause": "Tạm dừng",

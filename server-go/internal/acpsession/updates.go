@@ -30,6 +30,9 @@ type ToolExecutionResult struct {
 	ApprovalDecision     *ApprovalDecision
 	ParentToolCallID     string
 	AsyncAgentLaunched   bool
+	// InStream: the running prompt's stream holds this call, so the result
+	// also reaches the turn as a stream part.
+	InStream bool
 }
 
 // ApprovalRequest is requestToolApproval's request.
@@ -71,6 +74,7 @@ type UpdateHooks struct {
 	OnCompaction         func(threadID string, s CompactionStatus)
 	OnContextUsage       func(threadID string, totalTokens, contextWindow int)
 	OnToolResult         func(ToolExecutionResult)
+	streamsTool          func(toolCallID string) bool // acp.Model.StreamsTool, set by Observe
 	RequestApproval      func(ctx context.Context, r ApprovalRequest) (Approval, error)
 	RequestUserQuestion  func(ctx context.Context, r QuestionRequest) (QuestionResult, error)
 	RecordReportedWindow func(key string, window int)
@@ -170,6 +174,7 @@ func (m *Manager) Observe(s *Session, model *acp.Model, h UpdateHooks) {
 	if IsAgyCommand(s.Config.Command) {
 		s.agy = newAgySubagents(model.Inject, m.nest)
 	}
+	h.streamsTool = model.StreamsTool
 	model.SetSessionUpdateObserver(func(n *jsjson.Object) *jsjson.Object { return m.observeUpdate(s, h, n) })
 	model.SetElicitationHandler(func(ctx context.Context, _ string, params any) (any, error) {
 		return m.elicitation(ctx, s, h, params)
@@ -307,8 +312,8 @@ func (m *Manager) observeUpdate(s *Session, h UpdateHooks, n *jsjson.Object) *js
 		if status == "" {
 			status = "in_progress"
 		}
-		if str(update["sessionUpdate"]) == "tool_call" && status != "completed" && status != "failed" {
-			break
+		if status != "completed" && status != "failed" || h.OnToolResult == nil {
+			break // nothing to record yet: the stream shows a running call
 		}
 		name := str(update["title"])
 		if name == "" {
@@ -319,10 +324,9 @@ func (m *Manager) observeUpdate(s *Session, h UpdateHooks, n *jsjson.Object) *js
 			output = update["content"]
 		}
 		output = m.redactOutput(output) // G340
-		if h.OnToolResult != nil {
-			h.OnToolResult(ToolExecutionResult{ToolCallID: toolCallID, ToolName: name, Output: output, IsError: status == "failed",
-				Status: status, ThreadID: s.requestThread(), ProviderID: s.ProviderID, ParentToolCallID: parentOf, AsyncAgentLaunched: asyncOf})
-		}
+		h.OnToolResult(ToolExecutionResult{ToolCallID: toolCallID, ToolName: name, Output: output, IsError: status == "failed",
+			Status: status, ThreadID: s.requestThread(), ProviderID: s.ProviderID, ParentToolCallID: parentOf, AsyncAgentLaunched: asyncOf,
+			InStream: h.streamsTool != nil && h.streamsTool(toolCallID)})
 	}
 	if out := WithReadableToolError(plain); changed || !sameMap(out, plain) {
 		return fromPlain(out)

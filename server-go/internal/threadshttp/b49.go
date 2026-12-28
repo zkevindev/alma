@@ -57,6 +57,7 @@ type effMsg struct {
 	src    *jsonx.Object
 	before float64
 	notes  bool // pushRow put a dispatch or reply note first
+	others bool // othersWords (memmsgs.go)
 }
 
 // effRow is the part of a stored row buildEffectiveMessages reads.
@@ -172,19 +173,16 @@ func buildEffective(rows []effRow, hostZone string) ([]*effMsg, error) {
 			}
 		}
 	}
-	// Old tool outputs a compaction cleared (compaction/toolclear.go): the
-	// last row that carries a boundary has the one in force.
-	through := ""
+	// Old tool outputs a compaction cleared (compaction/toolclear.go).
+	var marks compaction.ClearingMarks
 	for _, row := range rows {
-		if s, ok := row.meta.Val(compaction.ToolOutputsClearedKey).(string); ok && s != "" {
-			through = s
-		}
+		marks.Row(row.meta)
 	}
-	if through != "" {
-		parts := make([][]any, len(messages))
-		for i, m := range messages {
-			parts[i] = m.parts
-		}
+	parts := make([][]any, len(messages))
+	for i, m := range messages {
+		parts[i] = m.parts
+	}
+	if through := marks.In(parts); through != "" {
 		cleared := compaction.ApplyToolOutputsCleared(parts, through)
 		for i, m := range messages {
 			if len(cleared[i]) > 0 && len(parts[i]) > 0 && &cleared[i][0] != &parts[i][0] {
@@ -419,14 +417,14 @@ func pushRow(row effRow, parts []any, hasParts bool, hostZone string) (*effMsg, 
 	}
 	zone, _ := row.meta.Val("sentAtTimeZone").(string)
 	if row.role != "user" {
-		return &effMsg{parts: parts, hasParts: hasParts, role: row.role, id: row.msgID, meta: row.msgMeta, sentAt: row.createdAt, zone: zone, src: row.msg}, nil
+		return &effMsg{parts: parts, hasParts: hasParts, role: row.role, id: row.msgID, meta: row.msgMeta, sentAt: row.createdAt, zone: zone, src: row.msg, others: othersWords(row)}, nil
 	}
 	local, err := sentAtLocal(row.createdAt, zone, hostZone)
 	if err != nil {
 		return nil, err
 	}
 	line := "[Message sent-at: " + local + " (= " + row.createdAt + "); message time is not event/due/completion time.]"
-	return &effMsg{parts: append([]any{textPart(line)}, parts...), hasParts: true, role: row.role, id: row.msgID, meta: row.msgMeta, sentAt: row.createdAt, zone: zone, src: row.msg, notes: len(notes) > 0}, nil
+	return &effMsg{parts: append([]any{textPart(line)}, parts...), hasParts: true, role: row.role, id: row.msgID, meta: row.msgMeta, sentAt: row.createdAt, zone: zone, src: row.msg, others: othersWords(row), notes: len(notes) > 0}, nil
 }
 
 var zoneName = lazyre.New(`^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+){0,2}$`)
@@ -1015,6 +1013,12 @@ func (s *Service) contextUsage(w http.ResponseWriter, r *http.Request, _ []byte,
 		return err
 	}
 	if !found {
+		// An agent keeps its own context: what it compacted away is gone.
+		if rest, ok := sinceAgentCompaction(effective); ok && agentProvider(r.Context(), db, providerID) {
+			if est, err = estimate(rest); err != nil {
+				return err
+			}
+		}
 		total = jsRound((float64(est) + overhead) * ratio)
 	}
 	percent := 0.0

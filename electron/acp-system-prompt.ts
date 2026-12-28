@@ -32,11 +32,12 @@
  *     session/new carries them;
  *   - before each session/prompt, a session that holds another prompt (or
  *     none) gets the current one through session/resume with the same cwd and
- *     mcpServers. agy keeps every append it was given in the conversation, and
- *     Codex reloads the thread for new instructions, so a changed prompt goes
- *     again only after RESEND_INTERVAL_MS (Alma's system prompt is the
- *     cache-stable part: per-turn context rides on the user message, which the
- *     agent gets every turn).
+ *     mcpServers. Codex reloads the thread for new instructions, so a changed
+ *     prompt goes again only after RESEND_INTERVAL_MS (Alma's system prompt is
+ *     the cache-stable part: per-turn context rides on the user message, which
+ *     the agent gets every turn). agy reads the whole conversation again after
+ *     one, so an open agy session keeps the prompt it has (GitHub #670,
+ *     postmortem 727).
  *
  * An agent that takes none keeps the provider's inline "System:" text; so
  * does a session that holds none and could not be given one.
@@ -402,8 +403,8 @@ async function ensureApplied(connection: AcpConnectionLike, state: State, sessio
     if (!session || !channel) return false;
     const applied = session.applied;
     if (applied?.text === text) return true;
-    // A change waits out the interval (see above).
-    if (applied && state.now() - applied.at < state.resendIntervalMs) return true;
+    // A change waits out the interval, or for agy's next session (see above).
+    if (applied && (channel === 'agy' || state.now() - applied.at < state.resendIntervalMs)) return true;
     // acp-extension-claude keeps a session it holds open as it is.
     if (channel === 'claude' || !state.canResume || typeof connection.unstable_resumeSession !== 'function') return !!applied;
     const params = withSystemPrompt(session.params, channel, text);

@@ -16,8 +16,9 @@ import (
 
 // PaneTranscript is transcriptFor's answer: the file, its format and the
 // session, or Code, the lookup's error (pane_not_found, no_agent_session,
-// transcript_not_found, remote_unavailable, unsupported_agent), with what
-// was looked at for a Codex pane without a session.
+// session_not_saved, transcript_not_found, remote_unavailable,
+// unsupported_agent), with what was looked at for a Codex pane without a
+// session.
 type PaneTranscript struct {
 	Path, Format, SessionID string
 	Code                    string
@@ -194,6 +195,15 @@ func (t *PaneTranscripts) HomeFor(paneID string) string {
 	return t.o.Home
 }
 
+// unsaved says a pane's pi keeps its conversation in memory only, so looking
+// on for its file is no use. Older clients say for the code what they say
+// for an agent without transcripts.
+func (t *PaneTranscripts) unsaved(paneID string, p *jsonx.Object) bool {
+	agent, _ := p.Val("agent").(string)
+	return herdrtranscript.IsPiAgent(agent) && t.o.Core != nil && isCoreID(paneID) &&
+		t.o.Core.Sessions != nil && t.o.Core.Sessions.Unsaved(fromCoreID(paneID))
+}
+
 // For is transcriptFor.
 func (t *PaneTranscripts) For(paneID string) PaneTranscript {
 	p := t.pane(paneID)
@@ -205,6 +215,9 @@ func (t *PaneTranscripts) For(paneID string) PaneTranscript {
 		return t.remoteFor(paneID, remote, s)
 	}
 	if s.value == "" || s.kind == "" {
+		if t.unsaved(paneID, p) {
+			return PaneTranscript{Code: "session_not_saved"}
+		}
 		// What was looked at, so the empty chat can say more than "not yet".
 		var detail *herdrtranscript.CodexSessionMiss
 		if agent, _ := p.Val("agent").(string); agent == "codex" {
@@ -226,7 +239,11 @@ func (t *PaneTranscripts) For(paneID string) PaneTranscript {
 	}
 	home := t.o.Home
 	if herdrtranscript.IsPiAgent(s.agent) {
-		return found(herdrtranscript.FindPiTranscript(s.kind, s.value, home), herdrtranscript.Pi)
+		file := herdrtranscript.FindPiTranscript(s.kind, s.value, home)
+		if file == "" && t.unsaved(paneID, p) {
+			return PaneTranscript{Code: "session_not_saved"}
+		}
+		return found(file, herdrtranscript.Pi)
 	}
 	if s.kind != "id" {
 		return PaneTranscript{Code: "no_agent_session"}

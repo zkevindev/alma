@@ -24,6 +24,8 @@ func fastRoomTiming(t *testing.T, o *Orchestrator) {
 	roomHeldBackoff, roomSpokenYield, roomSpokenYieldJitter = time.Millisecond, 2*time.Millisecond, 2*time.Millisecond
 	roomSpokenYieldStep, roomSpokenYieldMax, roomSpokenDeferPoll = time.Millisecond, 8*time.Millisecond, time.Millisecond
 	roomSpokenYieldLimit = time.Second
+	rw, rp := roomRestartWithin, roomRoutedPoll
+	roomRoutedPoll = time.Millisecond
 	lp, lsa, lag, lse, lr, lrc := roomLanePoll, roomLaneStopAfter, roomLaneStopAgain, roomLaneSettle, roomLaneRetry, roomLaneRetryCap
 	roomLanePoll, roomLaneStopAfter, roomLaneStopAgain, roomLaneSettle = 2*time.Millisecond, 5*time.Millisecond, 20*time.Millisecond, 10*time.Millisecond
 	roomLaneRetry, roomLaneRetryCap = 10*time.Millisecond, 40*time.Millisecond
@@ -45,6 +47,7 @@ func fastRoomTiming(t *testing.T, o *Orchestrator) {
 		roomWakeDebounce, roomLaneBusyWait, roomPreemptWait, roomTriageTimeout, roomRouteTimeout = d, bw, pw, tt, rt
 		roomHeldBackoff, roomSpokenYield, roomSpokenYieldJitter, roomSpokenYieldStep, roomSpokenYieldMax, roomSpokenDeferPoll = hb, sy, sj, ss, sm, sp
 		roomSpokenYieldLimit = sl
+		roomRestartWithin, roomRoutedPoll = rw, rp
 		roomLanePoll, roomLaneStopAfter, roomLaneStopAgain, roomLaneSettle, roomLaneRetry, roomLaneRetryCap = lp, lsa, lag, lse, lr, lrc
 	})
 	o.pacer = newAdaptivePacer(time.Millisecond, 8*time.Millisecond)
@@ -697,7 +700,8 @@ func TestRoomNamedBotAloneAnswers(t *testing.T) {
 	}
 }
 
-// The router never narrows @all, and an answer it cannot read wakes all.
+// The router never narrows @all, and an answer it cannot read wakes all when
+// the words are for the room.
 func TestRoomRouterFailsOpen(t *testing.T) {
 	g := newGroupFixture(t)
 	members := g.orch.memberProfiles(g.ctx, g.room)
@@ -717,7 +721,7 @@ func TestRoomRouterFailsOpen(t *testing.T) {
 	if calls != 0 {
 		t.Fatalf("router asked %d time(s) for @all / no names", calls)
 	}
-	if only := g.orch.routeRoomMessage(g.ctx, g.host, g.room, members, "@developer 看下", RoomLine{}); only != nil {
+	if only := g.orch.routeRoomMessage(g.ctx, g.host, g.room, members, "大家看下 @developer 的方案", RoomLine{}); only != nil {
 		t.Fatalf("unreadable route narrowed to %v", only)
 	}
 	g.host.mu.Lock()

@@ -483,6 +483,8 @@ const SendSkill = "---\n" +
 	"- Write a fragment: no `<!DOCTYPE>`, `<html>`, `<head>` or `<body>`.\n" +
 	"  Put styles in a `<style>` and code in a `<script>`. Leave the outer\n" +
 	"  background transparent.\n" +
+	"- Let the content set the height, or give it in pixels. Never use `vh` or\n" +
+	"  `dvh` (`height: 100vh`): inline, the page is as tall as what it holds.\n" +
 	"- Take colours from the app so it fits light and dark: `var(--foreground)`,\n" +
 	"  `var(--muted-foreground)`, `var(--background)`, `var(--card)`,\n" +
 	"  `var(--border)`, `var(--primary)`, `var(--chart-1)` to\n" +
@@ -811,6 +813,7 @@ const LegionSkill = "---\n" +
 	"| `alma legion answered <id> \"<their answer>\"` | The user answered that question in the conversation: close it, or it goes on asking them. |\n" +
 	"| `alma legion lesson <callsign> \"<text>\"` | A rework, and what the unit should do differently from now on. |\n" +
 	"| `alma legion watch` | The operation as it stands. |\n" +
+	"| `alma legion stop` / `alma legion resume` | Stop everybody, yourself too, when the user wants the operation stopped: nobody works, also after a restart, until `resume`. |\n" +
 	"| `alma legion debrief [--rework CALLSIGN --why \"<lesson>\"] [--signoff] [--end \"<why>\" [--lost]]` | Run the objectives. All green ends it as won and updates ranks. `--end` stops it by hand (neither won nor lost); `--end … --lost` records a defeat. |\n" +
 	"\n" +
 	"## Commanding an operation\n" +
@@ -826,6 +829,7 @@ const LegionSkill = "---\n" +
 	"   complete brief. Do not do a member's work yourself.\n" +
 	"3. If a command answers that the squad is paused or the briefing is not\n" +
 	"   confirmed, wait for the message that lifts it; start nobody meanwhile.\n" +
+	"   When it was stopped and the user asks you to go on, `alma legion resume`.\n" +
 	"4. When the work is in, `alma legion debrief`. Send each failure back to its\n" +
 	"   owner with `alma lead send <n>` and record it (`alma legion lesson`), then\n" +
 	"   debrief again. If the task cannot be done, `--end \"<why>\" --lost`; if the user\n" +

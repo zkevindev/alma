@@ -155,3 +155,51 @@ func TestPalSettingEnter(t *testing.T) {
 		}
 	}
 }
+
+// A switch in the palette is a word, On or Off, that a click changes; the
+// Settings window's own stay switches (X: @IADENS1).
+func TestPalSwitchIsAWord(t *testing.T) {
+	fxWithLang(t, "zh")
+	for _, dark := range []bool{false, true} {
+		a, tt := palSetApp(t)
+		defer a.Close()
+		name, pal := "pal-light", theme.Light()
+		if dark {
+			name, pal = "pal-dark", theme.Dark()
+			tt = ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Width(1100).Height(760).Background(pal.Background).Children(func() { a.commandPalette(c, pal) })
+			}, 1100, 760)
+			tt.SetDark(true)
+		}
+		tt.SetScale(2)
+		a.openPalette()
+		tt.Frame()
+		a.pal.sel, a.pal.touched, a.pal.scroll = "toggle:ui.useSystemCaret", true, true
+		for range 3 {
+			tt.Advance(200 * time.Millisecond)
+			tt.Frame()
+		}
+		on, off := len(tt.FindAll("开")), len(tt.FindAll("关"))
+		if on == 0 || off == 0 {
+			t.Errorf("%s: %d on, %d off: %q", name, on, off, tt.Texts())
+		}
+		artThumbShot(t, tt, name)
+
+		palSetSearch(a, tt, "自动")
+		artThumbShot(t, tt, name+"-search")
+		palSetSearch(a, tt, "markdown")
+		was := a.sw.on("chat.enableMarkdown")
+		word := map[bool]string{true: "开", false: "关"}
+		tt.Click(word[was])
+		tt.Frame()
+		if now := a.sw.on("chat.enableMarkdown"); now == was || !a.pal.open {
+			t.Errorf("%s: a click on %q: %v → %v, palette open %v", name, word[was], was, now, a.pal.open)
+		}
+		if tt.Frame(); !tt.HasText(word[!was]) {
+			t.Errorf("%s: still says %q: %q", name, word[was], tt.Texts())
+		}
+		if sWords {
+			t.Fatal("the switches of other windows would be words too")
+		}
+	}
+}

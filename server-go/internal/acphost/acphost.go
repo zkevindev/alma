@@ -66,6 +66,9 @@ type Deps struct {
 	// env ones go into each agent's launch env and every value is masked
 	// in its tool output. nil: none.
 	Secrets func() []secrets.Value
+	// LiveTurn: a turn of this server is streaming the thread's reply, and
+	// saves that reply itself. nil: none ever is.
+	LiveTurn func(threadID string) bool
 }
 
 // Host is the server's ACP host; one per server.
@@ -73,6 +76,8 @@ type Host struct {
 	d    Deps
 	mgr  *acpsession.Manager
 	side *acpsession.SideChannel
+	// redact masks the stored secrets in a text; nil without any source.
+	redact func(string) string
 
 	mu            sync.Mutex
 	deniedThreads map[string]bool
@@ -180,6 +185,7 @@ func New(d Deps) *Host {
 			prevOnDispose(s)
 		}
 	}
+	h.redact = md.Redact
 	h.mgr = acpsession.NewManager(md)
 	return h
 }
@@ -250,6 +256,7 @@ func (h *Host) Model(ctx context.Context, p *nodebridge.TurnPrepareResponse, too
 		return nil, err
 	}
 	h.mgr.SetSessionModel(p.ThreadID, p.ProviderID, p.ModelID)
+	m.ExpectSystemPrompt(p.SystemPrompt)
 	if _, err := m.InitSession(ctx, tools); err != nil {
 		// An agent that could not start: the turn says so, it does not
 		// wait (Discord: tovelo).
@@ -398,6 +405,7 @@ func (h *Host) StreamDeps(onError func(error)) acpsession.StreamDeps {
 		SideChannel:   h.side,
 		OnError:       onError,
 		Log:           h.d.Log,
+		Redact:        h.redact,
 	}
 }
 
@@ -622,6 +630,13 @@ func (h *Host) onToolResult(r acpsession.ToolExecutionResult) {
 	}
 	if r.Status == "completed" || r.Status == "failed" {
 		h.side.Record(r.ToolCallID, acpsession.SideChannelResult{Output: r.Output, IsError: r.IsError})
+		// The result is on its way into the running turn too, which streams
+		// it to the clients and saves the reply (about once a second and at
+		// the end). Setting it in the stored row here as well read, rewrote
+		// and re-sent the whole reply for every tool call (postmortem 709).
+		if r.InStream && h.d.LiveTurn != nil && h.d.LiveTurn(r.ThreadID) {
+			return
+		}
 	}
 	found, err := h.updateToolPart(r)
 	if err != nil {
@@ -648,7 +663,13 @@ func (h *Host) updateToolPart(r acpsession.ToolExecutionResult) (bool, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), hookTimeout)
 	defer cancel()
-	rows, err := db.QueryContext(ctx, `SELECT id, message FROM chat_messages WHERE thread_id = ? ORDER BY timestamp ASC`, r.ThreadID)
+	// Only a message that names the call: an id JSON writes as it is can be
+	// looked for in the stored text (a "_dup_N" part's id contains it).
+	query, args := `SELECT id, message FROM chat_messages WHERE thread_id = ? ORDER BY timestamp ASC`, []any{r.ThreadID}
+	if plainID(r.ToolCallID) {
+		query, args = `SELECT id, message FROM chat_messages WHERE thread_id = ? AND instr(message, ?) > 0 ORDER BY timestamp ASC`, append(args, r.ToolCallID)
+	}
+	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return false, err
 	}
@@ -681,6 +702,18 @@ func (h *Host) updateToolPart(r acpsession.ToolExecutionResult) (bool, error) {
 		return true, nil
 	}
 	return false, nil
+}
+
+// plainID: JSON writes the id without escaping anything.
+func plainID(id string) bool {
+	for i := 0; i < len(id); i++ {
+		switch c := id[i]; {
+		case 'a' <= c && c <= 'z', 'A' <= c && c <= 'Z', '0' <= c && c <= '9', c == '_', c == '-', c == '.', c == ':':
+		default:
+			return false
+		}
+	}
+	return id != ""
 }
 
 // applyToolResult is the part update of handleACPToolExecutionResult on one

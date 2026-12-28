@@ -113,6 +113,11 @@ struct DevHerdrSurface: View {
             }
             let backend = FakeHerdrBackend(reachable: env["ALMA_DEV_HERDR_LINK"] != "reconnecting")
             app.useBackendForTesting(backend)
+            if FakeSideChatBackend.enabled {
+                let side = FakeSideChatBackend(behind: backend)
+                app.useBackendForTesting(side)
+                app.devListen(side)
+            }
             if !FakeHerdrBackend.macSettings.isEmpty { app.devSeedSettings(.object(FakeHerdrBackend.macSettings)) }
             app.devUseAgents(AgentsModel(backend: backend), snapshot: env["ALMA_DEV_HERDR_LINK"] == "reconnecting" ? DevHerdrFixture.snapshot : nil)
             // ALMA_DEV_HERDR_PEERS=Studio,Old iMac!: more paired computers
@@ -124,7 +129,8 @@ struct DevHerdrSurface: View {
                 let snapshot = DevHerdrFixture.peer(i)
                 let peer = FakeHerdrBackend(reachable: !offline, snapshot: snapshot, name: name)
                 let link = PairingLink(target: URL(string: "https://peer\(i).local")!, e2e: false, code: "")
-                app.devUsePeer(Pairing(id: "dev-peer-\(i)", link: link, pairedAt: .now, name: name), AgentsModel(backend: peer), snapshot: offline ? snapshot : nil)
+                app.devUsePeer(Pairing(id: "dev-peer-\(i)", link: link, pairedAt: .now, name: name), AgentsModel(backend: FakeSideChatBackend.enabled ? FakeSideChatBackend(behind: peer) : peer),
+                               snapshot: offline ? snapshot : nil)
                 app.devSetPresence("dev-peer-\(i)", offline ? .offline : .online)
             }
             // ALMA_DEV_HERDR_PAIRED=1: the stand-in Mac ("Mac mini") and the
@@ -904,7 +910,8 @@ enum DevHerdrFixture {
     }
 
     /// A finished chat (p3, ALMA_DEV_HERDR_SENT=1) whose agent sent the
-    /// user files with `alma send`: one gone since, then a PDF and a picture.
+    /// user files with `alma send`: one gone since, then a PDF and a picture
+    /// through a variable, so only what the send printed names them.
     static var sentChat: JSONValue {
         [
             "start": 0, "end": 4000,
@@ -914,7 +921,7 @@ enum DevHerdrFixture {
                 ["id": "f3", "kind": "assistant", "time": iso(1170), "text": "Sent it to your phone."],
                 ["id": "f4", "kind": "user", "time": iso(300), "text": "Export the release notes as a PDF and send it to me, with the downloads chart."],
                 ["id": "f5", "kind": "tool", "time": iso(280), "tool": ["id": "m2", "name": "Bash", "done": true, "input": ["command": "pandoc NOTES.md -o \"/Users/me/alma/out/Release notes 0.4.670.pdf\"", "description": "Export the notes"], "result": ""]],
-                ["id": "f6", "kind": "tool", "time": iso(260), "tool": ["id": "m3", "name": "Bash", "done": true, "input": ["command": "alma send file \"/Users/me/alma/out/Release notes 0.4.670.pdf\" && alma send photo ~/alma/out/downloads.png", "description": "Send the notes and the chart"], "result": "Sent."]],
+                ["id": "f6", "kind": "tool", "time": iso(260), "tool": ["id": "m3", "name": "Bash", "done": true, "input": ["command": "A=$(command -v alma || echo ~/.local/bin/alma); \"$A\" send file \"/Users/me/alma/out/Release notes 0.4.670.pdf\"; \"$A\" send photo ~/alma/out/downloads.png; echo \"exit $?\"", "description": "Send the notes and the chart"], "result": "✅ Sent /Users/me/alma/out/Release notes 0.4.670.pdf to the user: it shows in their Alma chat as a file they can open.\n✅ Sent /Users/me/alma/out/downloads.png to the user: it shows in their Alma chat as a file they can open.\nexit 0"]],
                 ["id": "f6w", "kind": "tool", "time": iso(250), "tool": ["id": "m4", "name": "Bash", "done": true, "input": ["command": "alma send widget /Users/me/alma/out/downloads.html \"Downloads by platform\"", "description": "Send a live chart"], "result": "Sent."]],
                 ["id": "f7", "kind": "assistant", "time": iso(240), "text": "Sent you the release notes as a PDF, and the downloads chart."],
             ],

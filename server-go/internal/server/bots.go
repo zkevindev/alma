@@ -29,6 +29,7 @@ import (
 	"github.com/yetone/alma/server-go/internal/store"
 	"github.com/yetone/alma/server-go/internal/threadshttp"
 	"github.com/yetone/alma/server-go/internal/toolgen"
+	"github.com/yetone/alma/server-go/internal/trash"
 	"github.com/yetone/alma/server-go/internal/turnprep"
 	"github.com/yetone/alma/server-go/internal/xmas"
 )
@@ -75,6 +76,7 @@ func (t *turnBotMap) clear(threadID string) {
 func (s *Server) initBots(ths *threadshttp.Service, gen *toolgen.Service) {
 	s.botThreads = ths
 	reg := bots.NewRegistry(s.DB, userConfigDir(""))
+	reg.Trash = trash.Item
 	orch := bots.NewOrchestrator(reg)
 	host := &serverBotHost{s: s, ths: ths, gen: gen}
 	orch.Attach(host)

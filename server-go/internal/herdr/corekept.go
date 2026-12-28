@@ -42,6 +42,15 @@ func keptMachine(space *jsonx.Object) (machine, folder string) {
 	return machine, folder
 }
 
+// keptDistro is the WSL distro an emptied workspace was in ("" for none).
+func keptDistro(space *jsonx.Object) string {
+	if !keptEmpty(space) {
+		return ""
+	}
+	d, _ := strAt(objOf(val(space, KeptSpaceMark)), "distro")
+	return d
+}
+
 // keptSpace is space as it stays once the tab holding these terminals, its
 // last, is closed; nil when it has no id to stay under.
 func (s *CoreSource) keptSpace(space *jsonx.Object, addresses []string) *jsonx.Object {
@@ -66,6 +75,8 @@ func (s *CoreSource) keptSpace(space *jsonx.Object, addresses []string) *jsonx.O
 			m := s.machineTarget(func(m *jsonx.Object) bool { return val(m, "name") == name })
 			if !strings.HasPrefix(targetOf(m), "wsl.exe -d ") {
 				mark = obj("machine", name, "folder", coreTerminalFolder(t, s.home))
+			} else if d := wslDistroOf(m); d != "" {
+				mark = obj("distro", d)
 			}
 		}
 		break

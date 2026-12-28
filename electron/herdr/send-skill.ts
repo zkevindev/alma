@@ -53,6 +53,8 @@ alma send widget "/absolute/path/to/widget.html" "Title"
 - Write a fragment: no \`<!DOCTYPE>\`, \`<html>\`, \`<head>\` or \`<body>\`.
   Put styles in a \`<style>\` and code in a \`<script>\`. Leave the outer
   background transparent.
+- Let the content set the height, or give it in pixels. Never use \`vh\` or
+  \`dvh\` (\`height: 100vh\`): inline, the page is as tall as what it holds.
 - Take colours from the app so it fits light and dark: \`var(--foreground)\`,
   \`var(--muted-foreground)\`, \`var(--background)\`, \`var(--card)\`,
   \`var(--border)\`, \`var(--primary)\`, \`var(--chart-1)\` to

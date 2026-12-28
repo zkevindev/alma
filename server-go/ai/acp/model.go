@@ -38,6 +38,10 @@ type Settings struct {
 	// session/load; any failure, or an agent offering neither, starts a new
 	// session (fresh, so the next prompt carries the history).
 	ResumeSessionID string
+	// ResumeSystem is the system prompt ResumeSessionID was last given
+	// (SessionSystemPrompt): a session opened before its next call is known
+	// is opened with it.
+	ResumeSystem string
 	// SystemPromptAppend hands the call's system prompt to an agent that
 	// takes one (AgentSystemPromptChannel: ACP's systemPrompt, agy's or
 	// acp-extension-claude's _meta) on session/new and session/resume,
@@ -485,6 +489,22 @@ func (m *Model) dispatch(notification *jsjson.Object) {
 	}
 }
 
+// StreamsTool reports whether the running prompt's stream already holds the
+// tool call id, so that the call's next update reaches the caller as a stream
+// part by itself. False between prompts, while a session loads, and for a
+// prompt whose answer is only collected (doGenerate).
+func (m *Model) StreamsTool(id string) bool {
+	m.mu.Lock()
+	em, loading := m.emitter, m.loading
+	m.mu.Unlock()
+	if _, ok := em.(*partQueue); !ok || loading {
+		return false
+	}
+	m.stream.mu.Lock()
+	defer m.stream.mu.Unlock()
+	return m.stream.toolCalls[id] != nil
+}
+
 func (m *Model) setEmitter(e emitter) {
 	m.mu.Lock()
 	m.emitter = e
@@ -660,7 +680,7 @@ func (m *Model) sessionParams(mcpServers []any) (*jsjson.Object, string) {
 	}
 	p.Set("cwd", m.sessionCwd(false))
 	p.Set("mcpServers", mcpServers)
-	return p, m.withSystem(p)
+	return p, m.withSystem(p, false)
 }
 
 // newSession is session/new: the session it opens, with its params noted.
@@ -817,7 +837,7 @@ func (m *Model) resumeSession(ctx context.Context, conn *ClientSideConnection, i
 			params.Set("_meta", base)
 		}
 	}
-	sent := m.withSystem(params)
+	sent := m.withSystem(params, true)
 	var resp *jsjson.Object
 	var err error
 	switch {
@@ -852,6 +872,9 @@ func (m *Model) resumeSession(ctx context.Context, conn *ClientSideConnection, i
 	m.resumed = true
 	m.mu.Unlock()
 	m.noteSessionOpened(id, mcpServers, sent)
+	m.mu.Lock()
+	m.appliedSystem.reopened = sent != ""
+	m.mu.Unlock()
 	logf("[acp-ai-provider] Resumed session %s", id)
 	return true
 }

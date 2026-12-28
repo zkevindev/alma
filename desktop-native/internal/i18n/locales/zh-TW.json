@@ -1812,7 +1812,22 @@
         },
         "channels": {
             "title": "頻道",
-            "showInChatList": "在工作階段列表中顯示頻道對話"
+            "showInChatList": "在工作階段列表中顯示頻道對話",
+            "plugin": {
+                "off": "連接它的外掛沒有在執行",
+                "empty": "傳一則訊息給這個帳號，聊天就會出現在這裡，等你允許",
+                "waiting": "等你允許",
+                "private": "私訊",
+                "group": "群組",
+                "mine": "這是我",
+                "mineHint": "機器人在這裡會使用它的記憶和工作區。別人的私訊請不要開啟",
+                "allow": "允許",
+                "onMention": "被 @ 時回覆",
+                "always": "每則訊息都回覆",
+                "tools": "允許機器人在這裡使用工具",
+                "toolsHint": "開啟後，在這個聊天裡發言的人都能讓它在這台電腦上執行指令、讀取檔案",
+                "noBot": "這個機器人已被刪除，請重新選擇"
+            }
         },
         "providers": {
             "title": "供應商",
@@ -3020,6 +3035,7 @@
             "deliverAlma": "結果留在任務所在的對話裡。",
             "chatId": "聊天 ID",
             "noChats": "還沒有聊天：先給機器人發一則訊息，或直接填聊天 ID。",
+            "noPluginChats": "還沒有允許任何聊天：先到 設定 → 頻道 允許一個。",
             "weixin": "微信",
             "saved": "已儲存",
             "new": "新增任務",
@@ -4196,6 +4212,7 @@
             },
             "channels": "頻道",
             "channelsHint": "這些工作階段裡的訊息接著 Alma 裡和它的主對話，換頻道也是同一段上下文。",
+            "pluginChatsHint": "外掛頻道的工作階段單獨成一段對話，不接它的主對話。",
             "unbind": "解除綁定",
             "noChannels": "還沒有工作階段——先在 Telegram、Discord、飛書或微信裡給機器人發則訊息。",
             "bindById": "按工作階段 ID 新增…",
@@ -5319,6 +5336,8 @@
     },
     "commandPalette": {
         "openBeside": "在側邊以分割畫面開啟",
+        "on": "開",
+        "off": "關",
         "removeRecent": "從歷史中移除",
         "placeholder": "搜尋對話、檔案、設定、操作…",
         "searching": "搜尋中…",
@@ -7239,6 +7258,9 @@
             "forceQuit": "強制退出 (⌥⌘Esc)",
             "lockScreen": "鎖定螢幕 (⌃⌘Q)",
             "stats": "顯示統計",
+            "privacy": "隱私畫面",
+            "privacyLifted": "已在電腦上關閉",
+            "privacyFailed": "這台電腦沒能開啟隱私畫面",
             "openInBrowser": "在瀏覽器中開啟",
             "substitutes": "⌥Tab 傳送 ⌘Tab，⌃⌘空格傳送 ⌘空格",
             "offline": "未連線",
@@ -7339,6 +7361,7 @@
             "sessionShared": "同一資料夾裡另一個 {{name}} 分頁（{{panes}}）也可能開啟了這個工作階段（{{thread}}），Alma 不會去猜它屬於哪個窗格。在這個窗格裡發則訊息，或關掉另一個分頁，Alma 就會認出回應的那個工作階段。",
             "sessionNotStarted": "這個窗格開啟之後，這個資料夾裡還沒有新的 {{name}} 工作階段。",
             "sessionUnknownAgent": "Alma 還無法確定這個窗格是哪個 {{name}} 工作階段。",
+            "sessionNotSaved": "這個 {{name}} 是用 --no-session 啟動的，不會儲存對話，這裡沒有內容可顯示，請使用螢幕檢視。",
             "sessionPane": "窗格 {{pane}}",
             "sessionLookedIn": "查詢位置：{{dirs}}",
             "commandOnTerminal": "已顯示在終端裡",
@@ -7970,7 +7993,8 @@
             "last": "上一場戰役",
             "mvp": "MVP {{name}}",
             "retreat": "撤退",
-            "paused": "已暫停"
+            "paused": "已暫停",
+            "stopped": "已停止"
         },
         "role": {
             "cmd": "指揮官",
@@ -8044,7 +8068,27 @@
             "pick": "去選",
             "title": "{{name}} 晉升{{rank}}",
             "desc": "選一項能力，以後每次出征都帶上。",
-            "skip": "跳過"
+            "skip": "跳過",
+            "text": {
+                "tests-first": "交付前先跑自己那部分的測試，並說明通過了幾項。",
+                "small-diffs": "每次提交只做一件事，不順手改別的。",
+                "read-neighbours": "改介面之前，先讀懂自己呼叫的那些介面。",
+                "ask-with-options": "卡住時帶著兩個方案問一次，而不是停下來。",
+                "steps": "把工作拆成可以逐一檢查的小步驟。",
+                "notes": "留下三行說明：改了什麼、為什麼改。",
+                "migrations": "每次改資料表結構都附上遷移。",
+                "run-all": "每個目標都親自跑一遍，不只跑改動過的。",
+                "one-list": "把所有問題列成一張清單一次退回，不一條一條地提。",
+                "diff-first": "先讀完全部改動，再執行任何東西。",
+                "edge-cases": "每條改動過的路徑都用空輸入、超大輸入和 Unicode 輸入檢查。",
+                "map-tests": "列出每個部分的測試指令和耗時。",
+                "hot-files": "指出會有幾名成員同時改動的檔案。",
+                "entry-points": "從程式進入點開始畫地圖，而不是從資料夾開始。",
+                "contracts-first": "第一輪就定好共用介面，再讓大家在上面開工。",
+                "fewer-asks": "把要問使用者的問題合併成一次提出。",
+                "budget-check": "每一輪都核對花費，快超支時先精簡計畫。",
+                "parallel": "互不相依的成員同時開工。"
+            }
         },
         "busyShort": "作戰中",
         "unit": {
@@ -8126,6 +8170,9 @@
             "ignore": "不管"
         },
         "pause": "全隊暫停",
+        "pauseTip": "各自做完手上這一步，然後等待。",
+        "stop": "全隊停止",
+        "stopTip": "立刻結束所有人手上的工作，按「繼續」之前誰都不會再動。",
         "resume": "繼續",
         "ask": {
             "title": "請示",
@@ -8148,6 +8195,7 @@
             "reinforce": "增援 {{name}}",
             "withdraw": "已撤下",
             "paused": "全隊已暫停",
+            "stopped": "全隊已停止",
             "resumed": "全隊繼續推進",
             "failed": "結算：{{of}} 項目標裡 {{n}} 項失敗",
             "debrief": "結算"
@@ -8232,6 +8280,9 @@
             "roleLead": "主導",
             "roleReviewer": "審核",
             "addMember": "+ 成員",
+            "modelOwn": "{{model}} · 該機器人自己的模型",
+            "modelRoom": "{{model}} · 房間的模型",
+            "modelDefault": "{{model}} · 預設模型",
             "done": "完成",
             "resume": "繼續",
             "pause": "暫停",

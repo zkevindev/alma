@@ -181,6 +181,8 @@ struct BotRoomBannerView: View {
     @State private var showNewTask = false
     @State private var busy = false
     @State private var errorText: String?
+    /// A task's two lines and its margins, at the text size in use.
+    @ScaledMetric(relativeTo: .caption) private var goalTaskHeight: CGFloat = 42
 
     /// Every member thinking now: they think at once, and each one's chip
     /// carries the pulse.
@@ -331,13 +333,13 @@ struct BotRoomBannerView: View {
         )
         .padding(.horizontal, 12)
         .padding(.bottom, 4)
-        .sheet(isPresented: $showMembers) {
+        .apartSheet(isPresented: $showMembers, size: .half) {
             RoomMembersSheet(room: room)
         }
-        .sheet(isPresented: $showNewGoal) {
+        .apartSheet(isPresented: $showNewGoal, size: .half) {
             RoomGoalEditorSheet(room: room)
         }
-        .sheet(isPresented: $showNewTask) {
+        .apartSheet(isPresented: $showNewTask, size: .short) {
             RoomTaskEditorSheet(room: room)
         }
     }
@@ -372,7 +374,7 @@ struct BotRoomBannerView: View {
                         if goal.status == "planning" || goal.status == "awaiting_plan_ok" {
                             Button("Start") { setGoalStatus("executing") }
                                 .font(.caption.weight(.semibold))
-                                .buttonStyle(.borderedProminent)
+                                .buttonStyle(.borderedProminent).foregroundStyle(Theme.Palette.primaryForeground)
                                 .controlSize(.mini)
                         } else if goal.status != "done" && goal.status != "cancelled" {
                             Button("Done") { setGoalStatus("done") }
@@ -404,55 +406,21 @@ struct BotRoomBannerView: View {
                 }
 
                 if !goal.tasks.isEmpty {
-                    VStack(alignment: .leading, spacing: 5) {
-                        ForEach(goal.tasks) { task in
-                            HStack(spacing: 8) {
-                                Image(systemName: taskIcon(task.status))
-                                    .font(.caption)
-                                    .foregroundStyle(statusColor(task.status))
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(task.title)
-                                        .font(.caption.weight(.medium))
-                                        .foregroundStyle(Theme.Text.primary)
-                                        .lineLimit(1)
-                                    HStack(spacing: 6) {
-                                        if let owner = app.bots.bot(for: task.ownerBotId) {
-                                            Text("@\(owner.slug)")
-                                                .font(.caption2)
-                                                .foregroundStyle(botReadableTint(owner.color, dark: scheme == .dark))
-                                        }
-                                        Text(botTaskStatusLabel(task.status))
-                                            .font(.caption2)
-                                            .foregroundStyle(Theme.Text.tertiary)
-                                        if let summary = task.resultSummary {
-                                            Text("· \(summary)")
-                                                .font(.caption2)
-                                                .foregroundStyle(Theme.Text.secondary)
-                                                .lineLimit(1)
-                                        }
-                                    }
-                                }
-                                Spacer(minLength: 4)
-                                if let runThread = task.runThreadId {
-                                    Button("View") {
-                                        app.requestedPush = true
-                                        app.requestedThreadId = runThread
-                                    }
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(Theme.accent)
-                                } else if task.status != "done" {
-                                    Button("✓") {
-                                        markTaskDone(task.id)
-                                    }
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(Theme.Text.secondary)
-                                }
-                            }
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
-                            .background(Theme.Surface.cell.opacity(0.7), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    let tall = CGFloat(goal.tasks.count) * (goalTaskHeight + 5) - 5
+                    let typing = KeyboardPresence.shared.softwareKeys
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 5) {
+                            ForEach(goal.tasks) { goalTaskRow($0) }
                         }
                     }
+                    .scrollBounceBehavior(.basedOnSize)
+                    // As tall as its tasks, and at most two fifths of the page:
+                    // the buttons under a long list stay on the screen (#627).
+                    // While someone types, two tasks: the page is measured
+                    // without the keyboard, and the composer needs its place.
+                    .containerRelativeFrame(.vertical, alignment: .top) { page, _ in min(tall, page * (typing ? 0.11 : 0.4)) }
+                    .animation(Motion.enter, value: typing)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
 
                 HStack {
@@ -469,7 +437,7 @@ struct BotRoomBannerView: View {
                     Spacer()
                     Button("Set Goal") { showNewGoal = true }
                         .font(.caption.weight(.semibold))
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.borderedProminent).foregroundStyle(Theme.Palette.primaryForeground)
                         .controlSize(.mini)
                 }
             }
@@ -484,6 +452,56 @@ struct BotRoomBannerView: View {
         case "awaiting_plan_ok", "waiting_approval", "review": Theme.Status.waiting
         default: Theme.Text.secondary
         }
+    }
+
+    /// One task of the goal: how it stands, who has it, and what can be done.
+    private func goalTaskRow(_ task: BotGoalTask) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: taskIcon(task.status))
+                .font(.caption)
+                .foregroundStyle(statusColor(task.status))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(task.title)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Theme.Text.primary)
+                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    if let owner = app.bots.bot(for: task.ownerBotId) {
+                        Text("@\(owner.slug)")
+                            .font(.caption2)
+                            .foregroundStyle(botReadableTint(owner.color, dark: scheme == .dark))
+                    }
+                    Text(botTaskStatusLabel(task.status))
+                        .font(.caption2)
+                        .foregroundStyle(Theme.Text.tertiary)
+                    if let summary = task.resultSummary {
+                        Text("· \(summary)")
+                            .font(.caption2)
+                            .foregroundStyle(Theme.Text.secondary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            Spacer(minLength: 4)
+            if let runThread = task.runThreadId {
+                Button("View") {
+                    app.requestedPush = true
+                    app.requestedThreadId = runThread
+                }
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(Theme.accent)
+            } else if task.status != "done" {
+                Button("✓") {
+                    markTaskDone(task.id)
+                }
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(Theme.Text.secondary)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .frame(height: goalTaskHeight)
+        .background(Theme.Surface.cell.opacity(0.7), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 
     private func taskIcon(_ status: String) -> String {
@@ -570,11 +588,26 @@ private struct RoomMembersSheet: View {
     @State private var role = "member"
     @State private var busy = false
     @State private var error: String?
+    @State private var creating = false
 
     private var memberIds: Set<String> { Set(room.members.map(\.botId)) }
     private var available: [BotProfile] { app.bots.bots.filter { $0.enabled && !memberIds.contains($0.id) } }
 
+    private func caption(_ m: BotRoomMember, roomModel: String?) -> String {
+        let key = BotRoomModels.key(
+            bot: app.bots.bots.first { $0.id == m.botId }?.model,
+            room: roomModel,
+            fallback: app.settings.defaultModel
+        )
+        return BotRoomModels.caption(
+            slug: m.slug,
+            role: room.mode == "group" ? nil : botRoleLabel(m.role),
+            model: key.map { BotRoomModels.name($0, in: app.models) }
+        )
+    }
+
     var body: some View {
+        let roomModel = app.threadModel(for: room.threadId).thread?.model
         NavigationStack {
             List {
                 if let error {
@@ -586,7 +619,7 @@ private struct RoomMembersSheet: View {
                             BotAvatarCircle(avatar: m.avatar, fallback: m.slug, colorHex: m.color, size: 28)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(m.name).font(.body)
-                                Text(room.mode == "group" ? "@\(m.slug)" : "@\(m.slug) · \(botRoleLabel(m.role))").font(.caption).foregroundStyle(.secondary)
+                                Text(caption(m, roomModel: roomModel)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
                             Spacer()
                             if room.members.count > 1 {
@@ -597,36 +630,41 @@ private struct RoomMembersSheet: View {
                         }
                     }
                 }
-                if !available.isEmpty {
-                    Section("Add Bot to Room") {
-                        // A group chat has no roles; only old lead rooms pick one.
-                        if room.mode != "group" {
-                            Picker("Role", selection: $role) {
-                                Text("Member").tag("member")
-                                Text("Lead").tag("lead")
-                                Text("Reviewer").tag("reviewer")
-                            }
-                            .pickerStyle(.segmented)
+                Section("Add Bot to Room") {
+                    // A group chat has no roles; only old lead rooms pick one.
+                    if room.mode != "group" {
+                        Picker("Role", selection: $role) {
+                            Text("Member").tag("member")
+                            Text("Lead").tag("lead")
+                            Text("Reviewer").tag("reviewer")
                         }
-                        ForEach(available) { b in
-                            Button {
-                                add(b.id)
-                            } label: {
-                                HStack(spacing: 10) {
-                                    BotAvatarCircle(avatar: b.avatar, fallback: b.slug, colorHex: b.color, size: 28)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(b.name).foregroundStyle(Theme.Text.primary)
-                                        Text("@\(b.slug)").font(.caption).foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    Image(systemName: "plus.circle.fill").foregroundStyle(Theme.accent)
-                                }
-                            }
-                            .disabled(busy)
-                        }
+                        .pickerStyle(.segmented)
                     }
+                    ForEach(available) { b in
+                        Button {
+                            add(b.id)
+                        } label: {
+                            HStack(spacing: 10) {
+                                BotAvatarCircle(avatar: b.avatar, fallback: b.slug, colorHex: b.color, size: 28)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(b.name).foregroundStyle(Theme.Text.primary)
+                                    Text("@\(b.slug)").font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "plus.circle.fill").foregroundStyle(Theme.accent)
+                            }
+                        }
+                        .disabled(busy)
+                    }
+                    // A bot that does not exist yet is made here and joins,
+                    // rather than on the Bots page first (X: @Tom75921632).
+                    Button("Create Bot") { creating = true }
+                        .foregroundStyle(Theme.accent)
+                        .disabled(busy)
+                        .accessibilityIdentifier("room-create-bot")
                 }
             }
+            .clearOnGlass()
             .navigationTitle("Room Members")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -634,6 +672,9 @@ private struct RoomMembersSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .sheet(isPresented: $creating) {
+            CreateBotSheet { add($0.id) }
+        }
     }
 
     private func add(_ botId: String) {
@@ -700,6 +741,7 @@ private struct RoomGoalEditorSheet: View {
                         .frame(minHeight: 90)
                 }
             }
+            .clearOnGlass()
             .navigationTitle(room.activeGoal == nil ? "Set Goal" : "Edit Goal")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -769,6 +811,7 @@ private struct RoomTaskEditorSheet: View {
                     }
                 }
             }
+            .clearOnGlass()
             .navigationTitle("Add Goal Task")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -872,7 +915,7 @@ struct BotsDirectoryView: View {
                             }
                             HStack(spacing: 10) {
                                 Button("Approve") { decideProposal(prop.id, approve: true) }
-                                    .buttonStyle(.borderedProminent)
+                                    .buttonStyle(.borderedProminent).foregroundStyle(Theme.Palette.primaryForeground)
                                     .controlSize(.small)
                                     .disabled(busy)
                                 Button("Decline", role: .destructive) { decideProposal(prop.id, approve: false) }
@@ -1708,6 +1751,8 @@ private struct JoinGroupSheet: View {
 struct CreateBotSheet: View {
     @AppEnvironment private var app
     @Environment(\.dismiss) private var dismiss
+    /// Told of the new bot as the sheet closes: a room adds it as a member.
+    var onCreated: (BotProfile) -> Void = { _ in }
 
     @State private var name = ""
     @State private var slug = ""
@@ -1781,9 +1826,10 @@ struct CreateBotSheet: View {
         Task {
             defer { busy = false }
             do {
-                _ = try await api.createBot(.object(body))
+                let made = try await api.createBot(.object(body))
                 await app.bots.refresh(api)
                 dismiss()
+                onCreated(made)
             } catch {
                 self.error = error.localizedDescription
             }
@@ -1797,9 +1843,10 @@ struct CreateBotSheet: View {
         Task {
             defer { busy = false }
             do {
-                _ = try await api.createBotFromTemplate(templateId)
+                let made = try await api.createBotFromTemplate(templateId)
                 await app.bots.refresh(api)
                 dismiss()
+                onCreated(made)
             } catch {
                 self.error = error.localizedDescription
             }

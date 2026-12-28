@@ -423,6 +423,7 @@ func (cr *hdsCreating) paneSt(a *App, sel hdsSel) *hdcPaneSt {
 }
 
 func (a *App) hdsSeedFresh(cr *hdsCreating, id string, worktree bool) {
+	artHdDockDrop(cr.host, id)
 	if cr.store.State().Snapshot.FindPane(id) != nil {
 		return
 	}
@@ -514,7 +515,6 @@ func (a *App) hdsCreate(cr *hdsCreating, worktree bool) {
 					d.focus = d.focus || here && cr.typing
 					d.err = err.Error()
 					if here {
-						a.artHdGuardNewChat("hd:" + cr.host + ":" + id)
 						a.hdsReplace(herdr.PaneRoute(cr.host, id))
 						a.hdsFollowPane(cr.host, id)
 						n3bRequestNewPaneFocus(id, time.Now())
@@ -578,9 +578,6 @@ func (a *App) hdsCreate(cr *hdsCreating, worktree bool) {
 				}
 			}
 			if here {
-				if lazy {
-					a.artHdGuardNewChat("hd:" + cr.host + ":" + id)
-				}
 				a.hdsReplace(herdr.PaneRoute(cr.host, id))
 				a.hdsFollowPane(cr.host, id)
 				n3bRequestNewPaneFocus(id, time.Now())

@@ -736,6 +736,7 @@ type PluginPermission =
   | 'settings:write'            // Modify settings
   | 'providers:manage'          // Manage AI providers
   | 'tools:register'            // Register custom tools
+  | 'channels:register'         // Carry an outside network's chats to the user's bots
   | 'ui:webview'                // Create webview panels
 ```
 

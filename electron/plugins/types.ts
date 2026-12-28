@@ -39,6 +39,7 @@ export type PluginPermission =
     | 'settings:write'
     | 'providers:manage'
     | 'tools:register'
+    | 'channels:register'
     | 'ui:webview';
 
 export type PermissionStatus = 'granted' | 'denied' | 'pending';

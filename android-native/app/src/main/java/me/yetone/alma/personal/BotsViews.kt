@@ -12,6 +12,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,6 +26,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -274,6 +279,61 @@ internal fun BotSpeakingDot(tint: Color) {
 
 // MARK: - Collaborative Bot Room Banner & Goal Blackboard (in ChatView)
 
+/** One task of a room's goal: how it stands, who has it, and Done. */
+@Composable
+private fun GoalTaskRow(app: AppModel, task: BotGoalTask, busy: Boolean, onDone: () -> Unit) {
+    val owner = app.bots.bot(task.ownerBotId)
+    val icon = when (task.status) {
+        "done" -> "checkmark.circle.fill"
+        "failed" -> "xmark.circle.fill"
+        "blocked", "waiting_approval" -> "exclamationmark.circle.fill"
+        "running" -> "arrow.clockwise"
+        else -> "circle"
+    }
+    val iconColor = when (task.status) {
+        "done" -> Theme.Status.done
+        "failed", "blocked" -> Theme.Text.destructive
+        "waiting_approval", "review" -> Theme.Status.waiting
+        "running" -> Theme.accent
+        else -> Theme.Text.tertiary
+    }
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Sym(icon, 14.dp, iconColor)
+        Column(Modifier.weight(1f)) {
+            T(task.title, IosFont.caption.copy(fontWeight = FontWeight.Medium), Theme.Text.primary, maxLines = 2)
+            T(
+                "@${owner?.slug ?: task.ownerBotId} · ${botTaskStatusLabel(task.status)}${task.resultSummary?.let { " · $it" } ?: ""}",
+                IosFont.caption2,
+                Theme.Text.secondary,
+                maxLines = 1,
+            )
+        }
+        if (task.status != "done") {
+            PillButton("Done", tint = Sys.green, enabled = !busy, onClick = onDone)
+        }
+    }
+}
+
+/**
+ * How far a goal's tasks may grow before they scroll: two fifths of what the
+ * keyboard leaves of the window. Without a limit a goal of a hundred tasks ran
+ * off the foot of the screen, the buttons under it with it (#627).
+ */
+@Composable
+private fun Modifier.goalTasksRoom(): Modifier {
+    val window = LocalWindowInfo.current.containerSize
+    val ime = WindowInsets.ime
+    return layout { measurable, constraints ->
+        val room = ((window.height - ime.getBottom(this)) * 0.4f).toInt().coerceAtLeast(96.dp.roundToPx())
+        val list = measurable.measure(constraints.copy(minHeight = 0, maxHeight = minOf(room, constraints.maxHeight)))
+        layout(list.width, list.height) { list.place(0, 0) }
+    }
+}
+
 @Composable
 fun BotRoomBannerView(app: AppModel, room: BotRoom, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
@@ -384,7 +444,8 @@ fun BotRoomBannerView(app: AppModel, room: BotRoom, modifier: Modifier = Modifie
                     .clickable(enabled = !busy) {
                         Haptics.selection()
                         showMembers = true
-                    },
+                    }
+                    .semantics { contentDescription = L10n.tr("Manage room members") },
                 contentAlignment = Alignment.Center,
             ) {
                 Sym("person.2", 13.dp, Theme.Text.primary)
@@ -470,7 +531,7 @@ fun BotRoomBannerView(app: AppModel, room: BotRoom, modifier: Modifier = Modifie
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             T(goal.title, IosFont.subheadline.copy(fontWeight = FontWeight.SemiBold), Theme.Text.primary)
                             if (goal.objective.isNotEmpty()) {
-                                T(goal.objective, IosFont.caption, Theme.Text.secondary)
+                                T(goal.objective, IosFont.caption, Theme.Text.secondary, maxLines = 4)
                             }
                         }
                         PillButton("Edit", tint = Theme.Text.secondary, enabled = !busy) { showGoalEditor = true }
@@ -488,47 +549,13 @@ fun BotRoomBannerView(app: AppModel, room: BotRoom, modifier: Modifier = Modifie
                     if (goal.tasks.isNotEmpty()) {
                         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             T("Tasks (${goal.tasks.count { it.status == "done" }}/${goal.tasks.size})", IosFont.caption2.copy(fontWeight = FontWeight.SemiBold), Theme.Text.tertiary)
-                            goal.tasks.forEach { task ->
-                                val owner = app.bots.bot(task.ownerBotId)
-                                val icon = when (task.status) {
-                                    "done" -> "checkmark.circle.fill"
-                                    "failed" -> "xmark.circle.fill"
-                                    "blocked", "waiting_approval" -> "exclamationmark.circle.fill"
-                                    "running" -> "arrow.clockwise"
-                                    else -> "circle"
-                                }
-                                val iconColor = when (task.status) {
-                                    "done" -> Theme.Status.done
-                                    "failed", "blocked" -> Theme.Text.destructive
-                                    "waiting_approval", "review" -> Theme.Status.waiting
-                                    "running" -> Theme.accent
-                                    else -> Theme.Text.tertiary
-                                }
-                                Row(
-                                    Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Sym(icon, 14.dp, iconColor)
-                                    Column(Modifier.weight(1f)) {
-                                        T(task.title, IosFont.caption.copy(fontWeight = FontWeight.Medium), Theme.Text.primary, maxLines = 2)
-                                        T(
-                                            "@${owner?.slug ?: task.ownerBotId} · ${botTaskStatusLabel(task.status)}${task.resultSummary?.let { " · $it" } ?: ""}",
-                                            IosFont.caption2,
-                                            Theme.Text.secondary,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                    if (task.status != "done") {
-                                        PillButton("Done", tint = Sys.green, enabled = !busy) {
-                                            runAction {
-                                                app.api?.updateRoomGoalTask(
-                                                    room.threadId,
-                                                    task.id,
-                                                    JsonValue.of("status" to "done"),
-                                                )
-                                            }
-                                        }
+                            LazyColumn(
+                                Modifier.fillMaxWidth().goalTasksRoom(),
+                                verticalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                items(goal.tasks) { task ->
+                                    GoalTaskRow(app, task, busy) {
+                                        runAction { app.api?.updateRoomGoalTask(room.threadId, task.id, JsonValue.of("status" to "done")) }
                                     }
                                 }
                             }
@@ -575,6 +602,38 @@ private fun RoomMembersSheet(app: AppModel, room: BotRoom, onDismiss: () -> Unit
     var error by remember { mutableStateOf<String?>(null) }
     val memberIds = remember(room.members) { room.members.map { it.botId }.toSet() }
     val available = app.bots.bots.filter { it.enabled && it.id !in memberIds }
+    var creating by remember { mutableStateOf(false) }
+    val roomModel = remember(room.threadId) { app.threadModel(room.threadId) }.thread?.model
+
+    fun add(botId: String) {
+        if (busy) return
+        val api = app.api ?: return
+        busy = true
+        error = null
+        scope.launch {
+            try {
+                api.addRoomMember(room.threadId, botId, role)
+                app.bots.refresh(api)
+            } catch (e: Throwable) {
+                error = e.message
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun caption(m: BotRoomMember): String {
+        val key = BotRoomModels.key(
+            bot = app.bots.bots.firstOrNull { it.id == m.botId }?.model,
+            room = roomModel,
+            fallback = app.settings.defaultModel,
+        )
+        return BotRoomModels.caption(
+            slug = m.slug,
+            role = if (room.mode == "group") null else botRoleLabel(m.role),
+            model = key?.let { BotRoomModels.name(it, app.models) },
+        )
+    }
 
     IosSheet(onDismiss = onDismiss, background = Theme.Surface.grouped, grabber = false) {
         Box(Modifier.fillMaxSize()) {
@@ -592,7 +651,7 @@ private fun RoomMembersSheet(app: AppModel, room: BotRoom, onDismiss: () -> Unit
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 T(m.name, IosFont.body, Theme.Text.primary, maxLines = 1)
-                                T(if (room.mode == "group") "@${m.slug}" else "@${m.slug} · ${botRoleLabel(m.role)}", IosFont.caption, Sys.secondaryLabel, maxLines = 1)
+                                T(caption(m), IosFont.caption, Sys.secondaryLabel, maxLines = 1)
                             }
                             if (room.members.size > 1) {
                                 PillButton("Remove", tint = Sys.red, enabled = !busy) {
@@ -614,48 +673,33 @@ private fun RoomMembersSheet(app: AppModel, room: BotRoom, onDismiss: () -> Unit
                         }
                     }
                 }
-                if (available.isNotEmpty()) {
-                    IosSection(header = "Add Bot to Room") {
-                        if (room.mode != "group") {
-                            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-                                SegmentedPicker(
-                                    listOf("member", "lead", "reviewer"),
-                                    role,
-                                    { when (it) { "lead" -> "Lead"; "reviewer" -> "Reviewer"; else -> "Member" } },
-                                    { role = it },
-                                )
-                            }
-                            ListSeparator(Modifier.padding(horizontal = 16.dp))
+                IosSection(header = "Add Bot to Room") {
+                    if (room.mode != "group") {
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                            SegmentedPicker(
+                                listOf("member", "lead", "reviewer"),
+                                role,
+                                { when (it) { "lead" -> "Lead"; "reviewer" -> "Reviewer"; else -> "Member" } },
+                                { role = it },
+                            )
                         }
-                        available.forEachIndexed { idx, b ->
-                            IosRow(
-                                separator = idx < available.lastIndex,
-                                onClick = {
-                                    if (busy) return@IosRow
-                                    val api = app.api ?: return@IosRow
-                                    busy = true
-                                    error = null
-                                    scope.launch {
-                                        try {
-                                            api.addRoomMember(room.threadId, b.id, role)
-                                            app.bots.refresh(api)
-                                        } catch (e: Throwable) {
-                                            error = e.message
-                                        } finally {
-                                            busy = false
-                                        }
-                                    }
-                                },
-                            ) {
-                                BotAvatarCircle(avatar = b.avatar, colorHex = b.color, size = 28.dp, seed = b.slug)
-                                Spacer(Modifier.width(10.dp))
-                                Column(Modifier.weight(1f)) {
-                                    T(b.name, IosFont.body, Theme.Text.primary, maxLines = 1)
-                                    T("@${b.slug}", IosFont.caption, Sys.secondaryLabel, maxLines = 1)
-                                }
-                                Sym("plus", 15.dp, Theme.accent)
+                        ListSeparator(Modifier.padding(horizontal = 16.dp))
+                    }
+                    available.forEach { b ->
+                        IosRow(onClick = { add(b.id) }) {
+                            BotAvatarCircle(avatar = b.avatar, colorHex = b.color, size = 28.dp, seed = b.slug)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                T(b.name, IosFont.body, Theme.Text.primary, maxLines = 1)
+                                T("@${b.slug}", IosFont.caption, Sys.secondaryLabel, maxLines = 1)
                             }
+                            Sym("plus", 15.dp, Theme.accent)
                         }
+                    }
+                    // A bot that does not exist yet is made here and joins,
+                    // rather than on the Bots page first (X: @Tom75921632).
+                    IosRow(separator = false, onClick = { if (!busy) creating = true }) {
+                        T("Create Bot", IosFont.body, if (busy) Sys.tertiaryLabel else Theme.accent)
                     }
                 }
             }
@@ -663,6 +707,15 @@ private fun RoomMembersSheet(app: AppModel, room: BotRoom, onDismiss: () -> Unit
                 title = { NavTitle("Room Members") },
                 trailing = { NavTextButton("Done") { onDismiss() } },
             )
+        }
+    }
+    if (creating) {
+        val sheet = rememberSheetState()
+        fun close() {
+            scope.launch { sheet.hide() }.invokeOnCompletion { creating = false }
+        }
+        IosSheet(onDismiss = { creating = false }, state = sheet, background = Theme.Surface.grouped, grabber = false) {
+            CreateBotPage(app, onBack = ::close, onCreated = { add(it.id) }, closes = true)
         }
     }
 }
@@ -1907,7 +1960,14 @@ internal fun bindableChats(targets: List<GroupTarget>, bound: Set<String>): List
 // MARK: - Create Bot & Create Room Pages
 
 @Composable
-private fun CreateBotPage(app: AppModel, onBack: () -> Unit) {
+private fun CreateBotPage(
+    app: AppModel,
+    onBack: () -> Unit,
+    /** Told of the new bot as the page closes: a room adds it as a member. */
+    onCreated: (BotProfile) -> Unit = {},
+    /** On its own in the sheet: closes it, rather than going back. */
+    closes: Boolean = false,
+) {
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
     var slug by remember { mutableStateOf("") }
@@ -1947,9 +2007,10 @@ private fun CreateBotPage(app: AppModel, onBack: () -> Unit) {
                         color.trim().takeIf { it.isNotEmpty() }?.let { body["color"] = JsonValue.Str(it) }
                         scope.launch {
                             try {
-                                api.createBot(JsonValue.Obj(body))
+                                val made = api.createBot(JsonValue.Obj(body))
                                 app.bots.refresh(api)
                                 onBack()
+                                onCreated(made)
                             } catch (e: Throwable) {
                                 error = e.message
                             } finally {
@@ -1979,9 +2040,10 @@ private fun CreateBotPage(app: AppModel, onBack: () -> Unit) {
                                 error = null
                                 scope.launch {
                                     try {
-                                        api.createBotFromTemplate(tpl.id)
+                                        val made = api.createBotFromTemplate(tpl.id)
                                         app.bots.refresh(api)
                                         onBack()
+                                        onCreated(made)
                                     } catch (e: Throwable) {
                                         error = e.message
                                     } finally {
@@ -2008,7 +2070,7 @@ private fun CreateBotPage(app: AppModel, onBack: () -> Unit) {
             modifier = Modifier.consumeWindowInsets(WindowInsets.statusBars),
             scrollEdge = Theme.Surface.grouped,
             inSheet = true,
-            leading = { NavCircleButton("chevron.left", "Back") { onBack() } },
+            leading = { NavCircleButton(if (closes) "xmark" else "chevron.left", if (closes) "Close" else "Back") { onBack() } },
         )
     }
 }

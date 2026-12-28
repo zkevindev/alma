@@ -49,6 +49,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/yetone/alma/server-go/internal/chatpic"
 	"github.com/yetone/alma/server-go/internal/httpx"
 	"github.com/yetone/alma/server-go/internal/jsonx"
 	"github.com/yetone/alma/server-go/internal/lazyre"
@@ -284,6 +285,10 @@ func (s *Service) image(w http.ResponseWriter, r *http.Request, _ []byte, _ bool
 	if err != nil || !st.Mode().IsRegular() {
 		return httpx.ErrDefer
 	}
+	const forGood = "private, max-age=31536000, immutable"
+	if chatpic.Serve(w, r, file, forGood) {
+		return nil
+	}
 	f, err := os.Open(file)
 	if err != nil {
 		return httpx.ErrDefer
@@ -292,7 +297,7 @@ func (s *Service) image(w http.ResponseWriter, r *http.Request, _ []byte, _ bool
 	if st, err = f.Stat(); err != nil || !st.Mode().IsRegular() {
 		return httpx.ErrDefer
 	}
-	serveStaticFile(w, r, f, st, imageTypes[filepath.Ext(name)], "private, max-age=31536000, immutable")
+	serveStaticFile(w, r, f, st, imageTypes[filepath.Ext(name)], forGood)
 	return nil
 }
 
@@ -432,11 +437,16 @@ func (s *Service) file(w http.ResponseWriter, r *http.Request, _ []byte, _ bool)
 }
 
 // serveImage is the route's end: 404 for what is not a file of at most
-// 50 MB, else the file as typ.
+// 50 MB, else the file as typ, or the small copy of it a phone's chat asks
+// for.
 func serveImage(w http.ResponseWriter, r *http.Request, real, typ string) error {
 	st, err := os.Stat(real)
 	if err != nil || !st.Mode().IsRegular() || st.Size() > 50*1024*1024 {
 		end(w, http.StatusNotFound)
+		return nil
+	}
+	const aMinute = "private, max-age=60"
+	if chatpic.Serve(w, r, real, aMinute) {
 		return nil
 	}
 	f, err := os.Open(real)
@@ -447,7 +457,7 @@ func serveImage(w http.ResponseWriter, r *http.Request, real, typ string) error 
 	h := w.Header()
 	httpx.Common(h)
 	h.Set("Content-Type", typ)
-	h.Set("Cache-Control", "private, max-age=60")
+	h.Set("Cache-Control", aMinute)
 	w.WriteHeader(http.StatusOK)
 	if r.Method == http.MethodHead {
 		return nil

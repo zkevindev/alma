@@ -872,8 +872,10 @@ func (a *App) hdsNewTabMenu(c *ui.Context, p *theme.Palette, anchor ui.Element, 
 		if len(snap.Workspaces) > 1 {
 			hdsPopSep(c, p)
 			hdsSection(c, p, i18n.T("herdr.newTab.elsewhere", "In another workspace"), 3.25)
-			elseAgent := a.hdsFallbackAgent(sel.State.Installed)
-			elseTitle := hdsDefaultAgentTitle(elseAgent)
+			elseTitle := "" // the agent a click starts; empty when it asks
+			if hasDef && hdsAgentUsable(sel.State.Installed, defKind) {
+				elseTitle = hdsDefaultAgentTitle(defKind)
+			}
 			ui.Scroll(c.Key("elsewhere")).FillWidth().MaxHeight(156).Children(func() {
 				parent := false // as in hdsSpaces
 				for _, w := range a.hdsSortedSpaces(sel) {
@@ -894,10 +896,12 @@ func (a *App) hdsNewTabMenu(c *ui.Context, p *theme.Palette, anchor ui.Element, 
 					}
 					b.Children(func() {
 						ui.Text(c, wTitle).Grow(1).Shrink(1).MinWidth(0).TextAlign(ui.Start).FontSize(textSm).LineHeight(lhSm).TextColor(p.Foreground).MaxLines(1).Ellipsis("…")
-						ui.Text(c, elseTitle).Shrink(0).FontSize(textXs).LineHeight(lhXs).TextColor(p.MutedForeground).NoWrap()
+						if elseTitle != "" {
+							ui.Text(c, elseTitle).Shrink(0).FontSize(textXs).LineHeight(lhXs).TextColor(p.MutedForeground).NoWrap()
+						}
 					})
 					if b.Clicked() && s.newTabMenu {
-						a.hdsNewTab(sel, w, elseAgent)
+						a.hdncNewChatIn(sel, w, nil)
 					}
 				}
 			})
@@ -966,6 +970,9 @@ func (a *App) hdsNewTabWithGroup(sel hdsSel, ws herdr.Workspace, agent herdr.Age
 			}
 			if groupCopy != nil && id != "" {
 				a.hdsSetPaneGroup(host, st, id, groupCopy)
+			}
+			if id != "" {
+				artHdDockDrop(host, id)
 			}
 			// Open it now, not once the snapshot lists it: herdr has the
 			// pane, and its screen reads by id.

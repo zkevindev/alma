@@ -104,6 +104,9 @@ func (a *App) hdtRemoteFor(pane *hdtPane) *hdtRemoteState {
 		st.live = herdr.NewScreenLiveOn(pane.Backend, want, disp, hdtRemoteQuality(q), func() { a.hdtPictureCame(&st.pic, st.said) }, func(text string) {
 			a.update(func() { st.clip, st.clipNew = text, true })
 		})
+		if !st.self {
+			st.live.WantPrivacy(artPrefBool(hdtRemotePrivacyPref+pane.HostID, false))
+		}
 		s.remotes[pane.HostID] = st
 	}
 	st.seen = s.gen

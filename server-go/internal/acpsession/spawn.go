@@ -95,6 +95,14 @@ func (a *ModelAgent) AgentSessionID() string {
 	return ""
 }
 
+// SessionSystemPrompt is the system prompt to reopen the session with.
+func (a *ModelAgent) SessionSystemPrompt() string {
+	if m := a.Provider.Model(); m != nil {
+		return m.SessionSystemPrompt()
+	}
+	return ""
+}
+
 // SessionCancel implements Agent.
 func (a *ModelAgent) SessionCancel(sessionID string) {
 	if m := a.Provider.Model(); m != nil {
@@ -150,6 +158,7 @@ func ProviderSettings(req SpawnRequest, o ModelSpawnOptions) acp.Settings {
 		Initialize:      jsjson.Obj("clientCapabilities", ClientCapabilities()),
 		AuthMethodID:    req.Config.AuthMethodID,
 		ResumeSessionID: req.ResumeSessionID,
+		ResumeSystem:    req.ResumeSystem,
 		// An agent that takes a system prompt gets Alma's as its own append,
 		// not as "System:" user text it would file the session under.
 		SystemPromptAppend: true,

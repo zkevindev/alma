@@ -1839,7 +1839,22 @@
     },
     "channels": {
       "title": "Kanallar",
-      "showInChatList": "Kanal sohbetlerini sohbet listesinde göster"
+      "showInChatList": "Kanal sohbetlerini sohbet listesinde göster",
+      "plugin": {
+        "off": "Bunu bağlayan eklenti çalışmıyor",
+        "empty": "Bu hesaba bir mesaj gönderin; sohbet izin vermeniz için burada görünür",
+        "waiting": "İzninizi bekliyor",
+        "private": "Özel sohbet",
+        "group": "Grup",
+        "mine": "Bu benim",
+        "mineHint": "Bot burada kendi belleğini ve çalışma alanını kullanır. Başkaları için kapalı bırakın",
+        "allow": "İzin ver",
+        "onMention": "Bahsedildiğinde yanıtlar",
+        "always": "Her mesajı yanıtlar",
+        "tools": "Botun burada araç kullanmasına izin ver",
+        "toolsHint": "O zaman bu sohbete yazan herkes, bota bu bilgisayarda komut çalıştırtabilir ve dosya okutabilir",
+        "noBot": "Bu bot silindi. Başka birini seçin"
+      }
     },
     "providers": {
       "title": "Sağlayıcılar",
@@ -3056,6 +3071,7 @@
       "deliverAlma": "Sonuçlar görevin sohbetinde kalır.",
       "chatId": "Sohbet Kimliği",
       "noChats": "Henüz sohbet yok: bota bir kez mesaj gönderin veya bir sohbet kimliği yazın.",
+      "noPluginChats": "Henüz izin verilen sohbet yok: Ayarlar → Kanallar bölümünden birine izin verin.",
       "weixin": "WeChat",
       "saved": "Kaydedildi",
       "new": "Yeni görev",
@@ -4232,6 +4248,7 @@
       },
       "channels": "Kanallar",
       "channelsHint": "Buradaki sohbetler, Alma'da bu botun konuşmasını devam ettirir — her yerde tek bir bağlam.",
+      "pluginChatsHint": "Eklenti sohbetleri botla ayrı bir konuşma sürdürür.",
       "unbind": "Bağlantıyı Kes",
       "noChannels": "Henüz sohbet yok — önce Telegram, Discord, Feishu veya WeChat botuna mesaj gönderin.",
       "bindById": "Sohbet ID'siyle ekle…",
@@ -5367,6 +5384,8 @@
   },
   "commandPalette": {
     "openBeside": "Yanı aç",
+    "on": "Açık",
+    "off": "Kapalı",
     "removeRecent": "Geçmişten kaldır",
     "placeholder": "Konu, dosya, ayar, eylem ara…",
     "searching": "Aranıyor…",
@@ -6841,12 +6860,24 @@
       "oldCore": "{{name}} üzerindeki Herdr Core çok eski. Alma orada güncelleyebilir.",
       "installAdd": "Yükle ve ekle",
       "updateAdd": "Güncelle ve ekle",
-      "unreachable": "{{name}} ile bağlantı kurulamıyor: {{error}}. “ssh {{name}}” komutunun şifre sormadan giriş yapıp yapmadığını kontrol edin.",
+      "unreachable": "{{name}} ile bağlantı kurulamıyor: {{error}}. “ssh {{name}}” komutunun terminalde çalıştığını kontrol edin.",
       "alreadyAdded": "Bu bilgisayar zaten eklenmiş.",
       "nameTaken": "Başka bir bilgisayar zaten bu adı kullanıyor.",
       "badName": "İsimde a–z harfleri, rakamlar, - _ ve . kullanın.",
       "noCore": "SSH'in bu bilgisayarda çalışan Herdr Core gerekiyor.",
-      "installFailed": "Herdr Core {{name}} üzerine yüklenemedi: {{error}}"
+      "installFailed": "Herdr Core {{name}} üzerine yüklenemedi: {{error}}",
+      "password": "Şifre",
+      "passwordOnce": "Bu bilgisayarın SSH anahtarını {{name}} üzerine koymak için bir kez kullanılır. Alma onu saklamaz.",
+      "newKey": "{{name}} ile ilk bağlantı. Anahtarı:",
+      "signInAdd": "Giriş yap ve ekle",
+      "trustAdd": "Güven ve ekle",
+      "wrongPassword": "{{name}} bu şifreyi kabul etmedi.",
+      "keysOnly": "{{name}} yalnızca SSH anahtarı kabul ediyor. Bu bilgisayarın SSH anahtarını oraya koyup yeniden ekleyin.",
+      "needsCode": "{{name}} şifreden fazlasını istiyor. Bu bilgisayarın SSH anahtarını oraya koyup yeniden ekleyin.",
+      "keyChanged": "{{name}} anahtarı bu bilgisayarın bildiğinden farklı. Yeniden kurulduysa eski anahtarı ~/.ssh/known_hosts dosyasından silip yeniden ekleyin.",
+      "keyLocked": "Bu bilgisayarın SSH anahtarı parolalı. Onu ssh-agent'a ekleyip yeniden deneyin.",
+      "keyFailed": "Bu bilgisayarın SSH anahtarı {{name}} üzerine konulamadı: {{error}}",
+      "keyRefused": "Bu bilgisayarın SSH anahtarı artık {{name}} üzerinde, ama hâlâ giriş yapılamıyor. Oradaki SSH ayarlarını kontrol edin."
     },
     "manage": {
       "title": "Bilgisayarlar",
@@ -7333,6 +7364,9 @@
       "forceQuit": "Zorla Çık (⌥⌘Esc)",
       "lockScreen": "Ekranı Kilitle (⌃⌘Q)",
       "stats": "İstatistikleri Göster",
+      "privacy": "Gizlilik Ekranı",
+      "privacyLifted": "Bilgisayarda kapatıldı",
+      "privacyFailed": "Bu bilgisayar gizlilik ekranını açamadı",
       "openInBrowser": "Tarayıcıda Aç",
       "substitutes": "⌥Tab ⌘Tab'ı, ⌃⌘Space ⌘Space'ı gönderir",
       "offline": "Uzakta",
@@ -7433,6 +7467,7 @@
       "sessionShared": "Bu klasördeki başka bir {{name}} sekmesi, {{panes}}, aynı oturumu ({{thread}}) başlatmış olabilir, bu yüzden Alma hangi panele ait olduğunu tahmin etmeyecektir. Bu panele bir mesaj gönderin veya diğer sekmeyi kapatın ve Alma yanıt veren oturumu seçecektir.",
       "sessionNotStarted": "Bu panel açıldıktan sonra bu klasörde hiçbir {{name}} oturumu başlamadı.",
       "sessionUnknownAgent": "Alma bu panelin hangi {{name}} oturumunda olduğunu henüz söyleyemiyor.",
+      "sessionNotSaved": "Bu {{name}} --no-session ile başlatıldı; konuşmayı kaydetmediği için burada gösterilecek bir şey yok. Ekran görünümünü kullanın.",
       "sessionPane": "Panel {{pane}}",
       "sessionLookedIn": "{{dirs}}'de arandı",
       "commandOnTerminal": "Terminalde gösteriliyor",
@@ -8077,7 +8112,8 @@
       "last": "Son operasyon",
       "mvp": "MVP {{name}}",
       "retreat": "Geri çekil",
-      "paused": "Duraklatıldı"
+      "paused": "Duraklatıldı",
+      "stopped": "Durduruldu"
     },
     "role": {
       "cmd": "Komutan",
@@ -8151,7 +8187,27 @@
       "pick": "Seç",
       "title": "{{name}} artık {{rank}}",
       "desc": "Bir yetenek seçin; her operasyona uygulanır.",
-      "skip": "Geç"
+      "skip": "Geç",
+      "text": {
+        "tests-first": "Teslim etmeden önce kendi bölümünün testlerini çalıştırır ve kaçının geçtiğini söyler.",
+        "small-diffs": "Her commit tek bir işe odaklanır; araya başka değişiklik girmez.",
+        "read-neighbours": "Değiştirmeden önce çağırdığı arayüzleri okur.",
+        "ask-with-options": "Takılınca durmak yerine iki seçenekle bir kez sorar.",
+        "steps": "İşi tek tek kontrol edilebilecek adımlara böler.",
+        "notes": "Neyin neden değiştiğini anlatan üç satırlık not bırakır.",
+        "migrations": "Her şema değişikliğine bir migration ekler.",
+        "run-all": "Yalnızca değişenleri değil, her hedefi kendisi çalıştırır.",
+        "one-list": "Sorunları tek tek değil, tek bir listede geri gönderir.",
+        "diff-first": "Bir şey çalıştırmadan önce tüm diff’i okur.",
+        "edge-cases": "Değişen her yolu boş, çok büyük ve Unicode girdilerle dener.",
+        "map-tests": "Her bölümün test komutunu ve ne kadar sürdüğünü listeler.",
+        "hot-files": "Birden çok üyenin dokunacağı dosyaları belirtir.",
+        "entry-points": "Haritayı klasör ağacından değil, giriş noktalarından başlatır.",
+        "contracts-first": "Ortak arayüzleri, üzerlerine iş yapılmadan önce 1. turda sabitler.",
+        "fewer-asks": "Kullanıcıya sorulacakları tek bir istekte toplar.",
+        "budget-check": "Her turda harcamayı kontrol eder, aşmadan önce planı kısaltır.",
+        "parallel": "Birbirine bağlı olmayan tüm üyeleri aynı anda başlatır."
+      }
     },
     "busyShort": "Operasyon içinde",
     "unit": {
@@ -8233,6 +8289,9 @@
       "ignore": "Bırak"
     },
     "pause": "Tümünü duraklat",
+    "pauseTip": "Herkes o anki adımını bitirir, sonra bekler.",
+    "stop": "Tümünü durdur",
+    "stopTip": "Herkesin o anki işini hemen bitirir. Siz devam ettirene kadar kimse çalışmaz.",
     "resume": "Devam et",
     "ask": {
       "title": "sorar",
@@ -8258,6 +8317,7 @@
       "reinforce": "{{name}} destekleniyor",
       "withdraw": "çekildi",
       "paused": "Takım duraklatıldı",
+      "stopped": "Takım durduruldu",
       "resumed": "Takım devam etti",
       "failed": "Değerlendirme: {{n}} / {{of}} hedef başarısız",
       "debrief": "Değerlendirme"
@@ -8347,6 +8407,9 @@
       "roleLead": "Lider",
       "roleReviewer": "Rev",
       "addMember": "+ Üye",
+      "modelOwn": "{{model}} · bu bota ayarlı",
+      "modelRoom": "{{model}} · odanın modeli",
+      "modelDefault": "{{model}} · varsayılan model",
       "done": "Bitti",
       "resume": "Devam et",
       "pause": "Duraklat",

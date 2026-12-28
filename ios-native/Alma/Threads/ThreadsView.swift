@@ -434,6 +434,19 @@ struct ThreadsView: View {
         .padding(.bottom, 8)
     }
 
+    /// A list beside the page has no title of its own, its bar holding only
+    /// buttons: the computer's name and how the link to it stands head the
+    /// list, as they head a phone's. Opened out, a foldable said nowhere
+    /// whether the computer was reached (Discord: CHENTUOYAN).
+    private var computerRow: some View {
+        RouteTitleMenu(title: deviceTitle, quiet: true) {
+            MacSwitcherItems(showsRoute: true) { addingMac = true }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, ChatHome.margin)
+        .padding(.bottom, 4)
+    }
+
     private var settingsButton: some View {
         Button {
             Haptics.selection()
@@ -521,7 +534,7 @@ struct ThreadsView: View {
 
     /// Projects a new chat can be started in: root, durable workspaces.
     private var projects: [Workspace] {
-        ThreadGrouping.ordered(app.projectWorkspaces, order: app.projectOrder, id: \.id, name: \.displayName)
+        app.orderedProjects
     }
 
     private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -551,10 +564,8 @@ struct ThreadsView: View {
         // Background runs are off the list (the foot has a row for them),
         // unless the reader kept one; a search finds them.
         guard !q.isEmpty else { return base.filter { calls.contains($0.id) || !Self.tucked($0, favorited: app.isFavorited($0)) } }
-        return base.filter { t in
-            t.displayTitle.localizedCaseInsensitiveContains(q)
-                || (app.workspace(for: t)?.displayName.localizedCaseInsensitiveContains(q) ?? false)
-        }
+        let search = ChatSearch(q, projects: app.threadProjects)
+        return base.filter(search.finds)
     }
 
     /// What `rows` lays out, worked out over every chat.
@@ -1139,7 +1150,11 @@ struct ThreadsView: View {
         .onChange(of: shownLive, initial: true) { _, now in
             if let now, now != shownKept { shownKept = now }
         }
-        .onChange(of: path) { _, now in
+        .onChange(of: path) { old, now in
+            // A page laid over Alma's home lets go of its keyboard. Left with
+            // the focus, UIKit raises it again as home comes back, SwiftUI
+            // isn't told, and the composer stays behind it (PM-701).
+            if personalHomeShown, old.isEmpty, !now.isEmpty { hideKeyboard() }
             app.chatListOpen = now.first == PersonalRoute.threads
             // Written only when it changes: each write tells every
             // @AppStorage in the app, and herdr's list (with a dozen of them)
@@ -1234,8 +1249,9 @@ struct ThreadsView: View {
     /// buttons out, which said each thing twice beside it (photo,
     /// 2026-12-23 03:32). Opened out upright the system lays it across the
     /// bottom, over the page's composer, so there it is hidden
-    /// (DuoHomeController) and those buttons are back.
-    private var duoTabs: Bool { Self.folds && duo.layout != .tall }
+    /// (DuoHomeController) and those buttons are back. The same in a low
+    /// window, half of a split screen.
+    private var duoTabs: Bool { Self.folds && duo.tabs }
     /// The herdr tab holds the Duo's home. Without the tabs (opened out
     /// upright) one home stays in the Alma tab and its list slides between
     /// the sides (DuoSidePager): moved to the herdr tab, a fresh split came
@@ -1315,7 +1331,7 @@ struct ThreadsView: View {
                 ComputerSheet(live: desktop) { self.desktop = nil }
             }
             .addMacSheet(held($addingMac, onPage: true))
-            .sheet(isPresented: held($creatingProject, onPage: true)) { newProjectSheet }
+            .apartSheet(isPresented: held($creatingProject, onPage: true)) { newProjectSheet }
         }
     }
 
@@ -1569,16 +1585,6 @@ struct ThreadsView: View {
         }
     }
 
-    /// The device switcher as a button, where the bar has no title for it.
-    private var deviceMenu: some View {
-        Menu {
-            MacSwitcherItems { addingMac = true }
-        } label: {
-            Image(systemName: "desktopcomputer")
-        }
-        .accessibilityLabel(app.switcherTitle ?? String(localized: "Devices"))
-    }
-
     private var desktopButton: some View {
         Button {
             Haptics.selection()
@@ -1607,8 +1613,12 @@ struct ThreadsView: View {
             .onChange(of: app.revealRepliesTick) {
                 guard !needsYou.isEmpty || !newReplies.isEmpty else { return }
                 let waiting = Set((needsYou + newReplies).map(\.id))
-                guard let line = listLines.first(where: { $0.chat.map { waiting.contains($0.thread.id) } ?? false }) else { return }
-                withAnimation(Motion.snappy) { proxy.scrollTo(line.id, anchor: .center) }
+                let lines = listLines
+                guard let at = lines.firstIndex(where: { $0.chat.map { waiting.contains($0.thread.id) } ?? false }) else { return }
+                // A long way is cut: every row a slide passes is built in its
+                // first frame, here in the middle of the page sliding away
+                // (postmortem 689).
+                withAnimation(listHold.nearTop && at < 30 ? Motion.snappy : nil) { proxy.scrollTo(lines[at].id, anchor: .center) }
             }
         }
         .threadsListStyle(sidebar: inSidebar)
@@ -1690,7 +1700,7 @@ struct ThreadsView: View {
                              fadeColor: inSidebar ? nil : pageFill))
         // A sidebar's bar has no room for the title beside its buttons,
         // and the road glyph alone between the groups looked stranded:
-        // there the road is a badge on the computer's button instead.
+        // there the title heads the list instead (computerRow).
         // The title names the computer whose conversations these are, and
         // switches to another one (or pairs one more).
         // Beside the Duo's rail the buttons go down the side and leave the
@@ -1741,8 +1751,8 @@ struct ThreadsView: View {
                 // side: all of them go to the side. The computer goes
                 // without its road badge here (the title shows the road):
                 // an overlaid label keeps a button out of the rail, up top.
-                // No device button: the title up top is the switcher, and
-                // a "desktopcomputer" over a "display" read as one icon twice.
+                // No device button: the title over the list is the switcher,
+                // and a "desktopcomputer" over a "display" read as one icon twice.
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button { showSettings = true } label: { SettingsBarLabel() }
                     // Down the rail the computer is the tab bar's Remote Desktop.
@@ -1764,8 +1774,6 @@ struct ThreadsView: View {
                         .accessibilityIdentifier("threadsSettings")
                 }
                 if app.hasScreen() { ToolbarItem(placement: .topBarLeading) { desktopButton } }
-                // The sidebar's bar has no title to open it from.
-                ToolbarItem(placement: .topBarLeading) { deviceMenu }
             } else if !split, !sidebarLike {
                 // A phone: one circle a side of the title, so it sits in
                 // the middle. Settings and the computer in one capsule on
@@ -1891,6 +1899,7 @@ struct ThreadsView: View {
                 // once they are stuck at the top.
                 if listRaised { Color.clear.frame(height: RaisedList.air) }
                 if headerInPage { listHeader }
+                if split { computerRow }
                 if inSidebar {
                     if facesShown { faces.padding(.top, 4).padding(.bottom, 12) }
                     titlesHeader
@@ -1916,20 +1925,20 @@ struct ThreadsView: View {
         .computerCover(item: held($desktop, onPage: false)) { desktop in
             ComputerSheet(live: desktop) { self.desktop = nil }
         }
-        .sheet(isPresented: $reordering) { ProjectOrderView() }
-        .sheet(isPresented: $managingBots) { BotsDirectorySheet() }
-        .sheet(isPresented: $orderingBots) { BotsOrderView() }
-        .sheet(isPresented: $creatingBot) { CreateBotSheet() }
+        .apartSheet(isPresented: $reordering, size: .half) { ProjectOrderView() }
+        .apartSheet(isPresented: $managingBots) { BotsDirectorySheet() }
+        .apartSheet(isPresented: $orderingBots, size: .half) { BotsOrderView() }
+        .apartSheet(isPresented: $creatingBot) { CreateBotSheet() }
         .alert(botsError ?? "", isPresented: Binding(get: { botsError != nil }, set: { if !$0 { botsError = nil } })) {
             Button("OK", role: .cancel) {}
         }
-        .sheet(item: $newRoom) { r in
+        .apartSheet(item: $newRoom) { r in
             // The new room opens, as the desktop's New room does.
             CreateRoomSheet(preselect: r.botId) { tid in app.requestedThreadId = tid }
         }
         .addMacSheet(held($addingMac, onPage: false))
-        .sheet(isPresented: held($creatingProject, onPage: false)) { newProjectSheet }
-        .sheet(item: $foldersOf) { ws in
+        .apartSheet(isPresented: held($creatingProject, onPage: false)) { newProjectSheet }
+        .apartSheet(item: $foldersOf, size: .half) { ws in
             // A project on another host: its folders are typed, as the
             // phone can only walk this computer's.
             MoreFoldersSheet(title: ws.displayName, initial: ws.folders, browsable: ws.remoteHostId == nil) { paths in
@@ -2708,7 +2717,7 @@ struct ThreadsView: View {
                     .ignoresSafeArea()
                     .onTapGesture { closePalette() }
                     .transition(.opacity)
-                ChatPalette(chats: app.recentChats, project: { app.workspace(for: $0)?.displayName },
+                ChatPalette(chats: app.recentChats, projects: app.threadProjects,
                             onOpen: { id in closePalette(); app.requestedThreadId = id },
                             onNewChat: { closePalette(); newChat(in: nil) },
                             onClose: closePalette)

@@ -1803,7 +1803,22 @@
         },
         "channels": {
             "title": "チャンネル",
-            "showInChatList": "チャンネルの会話をチャット一覧に表示"
+            "showInChatList": "チャンネルの会話をチャット一覧に表示",
+            "plugin": {
+                "off": "接続しているプラグインが動作していません",
+                "empty": "このアカウントにメッセージを送ると、チャットがここに表示され、許可できます",
+                "waiting": "許可待ち",
+                "private": "個人チャット",
+                "group": "グループ",
+                "mine": "これは自分",
+                "mineHint": "ボットはここで自分のメモリとワークスペースを使います。他の人とのチャットではオフのままにしてください",
+                "allow": "許可",
+                "onMention": "メンションされたら返信",
+                "always": "すべてのメッセージに返信",
+                "tools": "ここでボットにツールの使用を許可",
+                "toolsHint": "オンにすると、このチャットに書き込む人は誰でも、このコンピューターでコマンドの実行やファイルの読み取りをさせられます",
+                "noBot": "このボットは削除されました。別のボットを選んでください"
+            }
         },
         "providers": {
             "title": "プロバイダー",
@@ -3016,6 +3031,7 @@
             "deliverAlma": "結果はタスクの会話に残ります。",
             "chatId": "チャット ID",
             "noChats": "まだチャットがありません。ボットに一度メッセージを送るか、チャット ID を入力してください。",
+            "noPluginChats": "許可されたチャットがまだありません。設定 → チャンネル で許可してください。",
             "weixin": "WeChat",
             "saved": "保存しました",
             "new": "新規タスク",
@@ -4216,6 +4232,7 @@
             },
             "channels": "チャネル",
             "channelsHint": "ここにあるチャットは Alma でのこのボットとの会話の続きになります。どこでも同じコンテキストです。",
+            "pluginChatsHint": "プラグインのチャットでは、このボットとの会話が別に続きます。",
             "unbind": "解除",
             "noChannels": "まだチャットがありません。先に Telegram、Discord、Feishu、WeChat でボットにメッセージを送ってください。",
             "bindById": "チャット ID で追加…",
@@ -5299,6 +5316,8 @@
     },
     "commandPalette": {
         "openBeside": "横に分割して開く",
+        "on": "オン",
+        "off": "オフ",
         "removeRecent": "履歴から削除",
         "placeholder": "スレッド、ファイル、設定、アクションを検索...",
         "searching": "検索中...",
@@ -6811,12 +6830,24 @@
             "oldCore": "{{name}} の Herdr Core は古すぎます。Alma がアップデートできます。",
             "installAdd": "インストールして追加",
             "updateAdd": "アップデートして追加",
-            "unreachable": "{{name}} に接続できません：{{error}}。「ssh {{name}}」がパスワードなしでログインできるか確認してください。",
+            "unreachable": "{{name}} に接続できません：{{error}}。ターミナルで「ssh {{name}}」がつながるか確認してください。",
             "alreadyAdded": "そのコンピュータはすでに追加されています。",
             "nameTaken": "同じ名前のコンピュータがすでにあります。",
             "badName": "名前に使えるのは英字 a–z、数字、- _ . です。",
             "noCore": "SSH を使うには、このコンピュータで Herdr Core が動作している必要があります。",
-            "installFailed": "{{name}} に Herdr Core をインストールできませんでした：{{error}}"
+            "installFailed": "{{name}} に Herdr Core をインストールできませんでした：{{error}}",
+            "password": "パスワード",
+            "passwordOnce": "このコンピュータの SSH 鍵を {{name}} に置くために一度だけ使います。Alma は保存しません。",
+            "newKey": "{{name}} への初めての接続です。相手の鍵：",
+            "signInAdd": "ログインして追加",
+            "trustAdd": "信頼して追加",
+            "wrongPassword": "{{name}} はこのパスワードを受け付けませんでした。",
+            "keysOnly": "{{name}} は SSH 鍵でのログインだけを受け付けます。このコンピュータの SSH 鍵を置いてから、もう一度追加してください。",
+            "needsCode": "{{name}} はパスワード以外の認証も求めています。このコンピュータの SSH 鍵を置いてから、もう一度追加してください。",
+            "keyChanged": "{{name}} の鍵が、このコンピュータの覚えているものと違います。再セットアップした場合は ~/.ssh/known_hosts から古い鍵を消して、もう一度追加してください。",
+            "keyLocked": "このコンピュータの SSH 鍵にはパスフレーズがあります。ssh-agent に追加してから、もう一度お試しください。",
+            "keyFailed": "このコンピュータの SSH 鍵を {{name}} に置けませんでした：{{error}}",
+            "keyRefused": "このコンピュータの SSH 鍵は {{name}} に置かれましたが、まだログインできません。相手の SSH 設定を確認してください。"
         },
         "manage": {
             "title": "コンピュータ",
@@ -7305,6 +7336,9 @@
             "forceQuit": "強制終了 (⌥⌘Esc)",
             "lockScreen": "画面をロック (⌃⌘Q)",
             "stats": "統計を表示",
+            "privacy": "プライバシー画面",
+            "privacyLifted": "パソコン側でオフにされました",
+            "privacyFailed": "このパソコンではプライバシー画面をオンにできませんでした",
             "openInBrowser": "ブラウザで開く",
             "substitutes": "⌥Tab で ⌘Tab、⌃⌘Space で ⌘Space を送信",
             "offline": "未接続",
@@ -7405,6 +7439,7 @@
             "sessionShared": "同じフォルダにある別の {{name}} タブ（{{panes}}）もこのセッション（{{thread}}）を開始した可能性があるため、Alma はどのペインのものかを推測しません。このペインでメッセージを送るか、もう一方のタブを閉じると、応答したセッションを Alma が認識します。",
             "sessionNotStarted": "このペインを開いてから、このフォルダで新しい {{name}} セッションはまだ始まっていません。",
             "sessionUnknownAgent": "このペインの {{name}} セッションをまだ特定できません。",
+            "sessionNotSaved": "この {{name}} は --no-session で起動されていて会話を保存しないため、ここには表示できません。画面表示を使ってください。",
             "sessionPane": "ペイン {{pane}}",
             "sessionLookedIn": "検索した場所：{{dirs}}",
             "commandOnTerminal": "ターミナルに表示されました",
@@ -8045,7 +8080,8 @@
             "last": "前回の作戦",
             "mvp": "MVP {{name}}",
             "retreat": "撤退",
-            "paused": "一時停止中"
+            "paused": "一時停止中",
+            "stopped": "停止中"
         },
         "role": {
             "cmd": "指揮官",
@@ -8119,7 +8155,27 @@
             "pick": "選ぶ",
             "title": "{{name}} が{{rank}}に昇進",
             "desc": "能力を一つ選ぶと、以後の作戦で毎回使います。",
-            "skip": "スキップ"
+            "skip": "スキップ",
+            "text": {
+                "tests-first": "提出前に担当範囲のテストを実行し、通った数を報告する。",
+                "small-diffs": "コミットは一つの目的に絞り、ついでの変更をしない。",
+                "read-neighbours": "変更する前に、呼び出しているインターフェースを読む。",
+                "ask-with-options": "行き詰まったら止まらず、選択肢を二つ添えて一度だけ聞く。",
+                "steps": "作業を一つずつ確認できる手順に分ける。",
+                "notes": "何をなぜ変えたかを三行で残す。",
+                "migrations": "スキーマを変えるたびにマイグレーションを付ける。",
+                "run-all": "変わったものだけでなく、すべての目標を自分で実行する。",
+                "one-list": "問題は一つずつではなく、一つの一覧にまとめて差し戻す。",
+                "diff-first": "何かを実行する前に差分をすべて読む。",
+                "edge-cases": "変更した経路ごとに、空・巨大・Unicode の入力を確認する。",
+                "map-tests": "範囲ごとのテストコマンドと所要時間を一覧にする。",
+                "hot-files": "複数のメンバーが触るファイルを挙げる。",
+                "entry-points": "フォルダーではなく、エントリーポイントから地図を作る。",
+                "contracts-first": "誰かが作り始める前に、共有インターフェースを第1ラウンドで固める。",
+                "fewer-asks": "ユーザーへの質問を一度にまとめる。",
+                "budget-check": "ラウンドごとに費用を確認し、超える前に計画を削る。",
+                "parallel": "互いに依存しないメンバーを同時に始める。"
+            }
         },
         "busyShort": "作戦中",
         "unit": {
@@ -8201,6 +8257,9 @@
             "ignore": "放置"
         },
         "pause": "全隊一時停止",
+        "pauseTip": "それぞれ今の作業を終えてから待機します。",
+        "stop": "全隊停止",
+        "stopTip": "全員の作業をすぐに終わらせます。「再開」を押すまで誰も動きません。",
         "resume": "再開",
         "ask": {
             "title": "確認",
@@ -8226,6 +8285,7 @@
             "reinforce": "{{name}} を増援",
             "withdraw": "撤収",
             "paused": "全隊一時停止",
+            "stopped": "全隊停止",
             "resumed": "全隊再開",
             "failed": "結果：{{of}} 件中 {{n}} 件の目標が失敗",
             "debrief": "結果発表"
@@ -8316,6 +8376,9 @@
             "roleLead": "リード",
             "roleReviewer": "監査",
             "addMember": "+ メンバー",
+            "modelOwn": "{{model}} · このボットの設定",
+            "modelRoom": "{{model}} · ルームのモデル",
+            "modelDefault": "{{model}} · デフォルトモデル",
             "done": "完了",
             "resume": "再開",
             "pause": "一時停止",

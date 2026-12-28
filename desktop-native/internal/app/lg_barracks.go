@@ -725,7 +725,7 @@ func (a *App) lgUnitDialog(c *ui.Context, p *theme.Palette) {
 					lgSection(c, p, "abil", i18n.T("legion.abilities", "Abilities"), func() {
 						for i, ab := range u.Abilities {
 							ui.Row(c.Key("ab-" + strconv.Itoa(i))).FillWidth().Gap(10).AlignItems(ui.Start).Children(func() {
-								ui.Text(c, ab.Text).Grow(1).MinWidth(0).FontSize(textSm).LineHeight(lhSm).TextColor(p.Foreground).MaxLines(3)
+								ui.Text(c, lgPerkText(ab.ID, ab.Text)).Grow(1).MinWidth(0).FontSize(textSm).LineHeight(lhSm).TextColor(p.Foreground).MaxLines(3)
 								ui.Text(c, lgRank(ab.Rank, "")).Shrink(0).FontSize(textXs).LineHeight(lhSm).TextColor(p.MutedForeground)
 							})
 						}

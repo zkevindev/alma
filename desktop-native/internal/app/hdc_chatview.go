@@ -250,6 +250,8 @@ func (a *App) hdcChatView(c *ui.Context, p *theme.Palette, s *hdcState, ps *hdcP
 			}
 		case phase.Code == "no_agent_session" && pane.OpensAsChat():
 			unavailable = i18n.T("herdr.chat.noTranscriptYet", "The agent hasn't written anything in this session yet.")
+		case phase.Code == "session_not_saved":
+			unavailable = i18n.T("herdr.chat.sessionNotSaved", "This {{name}} was started with --no-session, so it saves no conversation to show here. Use the screen view instead.", "name", agent)
 		case phase.Code == "unsupported_agent":
 			unavailable = i18n.T("herdr.chat.unsupportedAgent", "Update Alma on your computer to read {{name}}'s chats here. Use the screen view until then.", "name", agent)
 		default:
