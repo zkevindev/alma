@@ -125,6 +125,7 @@ func (s *Service) generateConnectCode() string {
 
 // config is readMobileRelaySettings' answer.
 type config struct {
+	lanOnly         bool
 	enabled         bool
 	serverURL       string
 	connectCode     string
@@ -164,6 +165,13 @@ func readConfig(st *jsonx.Object) (config, bool) {
 		relay = jsonx.NewObject()
 	}
 	c := config{enabled: relay.Val("enabled") == true, e2e: relay.Val("e2eEncryption") != false}
+	// Keep enabled false on disk so older versions and the Node fallback
+	// never register a LAN pairing with an external relay.
+	if relay.Val("lanOnly") == true {
+		c.enabled = false
+		c.lanOnly = goos == "darwin"
+		c.e2e = true
+	}
 	if u, ok := relay.Val("serverUrl").(string); ok {
 		c.serverURL = strings.TrimRight(u, "/")
 	}
@@ -294,8 +302,15 @@ func publicStatus(c config, live *jsonx.Object) (*jsonx.Object, bool) {
 	if !ok {
 		return nil, false
 	}
+	if c.lanOnly {
+		c.enabled = true
+		c.serverURL, _ = live.Val("lanOnlyURL").(string)
+	}
 	paired := c.enabled && c.serverURL != "" && c.connectCode != ""
 	out := jsonx.NewObject()
+	if c.lanOnly {
+		out.Set("lanOnly", true)
+	}
 	out.Set("enabled", c.enabled)
 	out.Set("serverUrl", c.serverURL)
 	out.Set("e2eEncryption", c.e2e)
@@ -315,7 +330,9 @@ func publicStatus(c config, live *jsonx.Object) (*jsonx.Object, bool) {
 	out.Set("hasToken", c.registrationKey != "")
 	out.Set("accountEmail", email)
 	for _, k := range live.Keys() {
-		out.Set(k, live.Val(k))
+		if k != "lanOnlyURL" {
+			out.Set(k, live.Val(k))
+		}
 	}
 	return out, true
 }
@@ -489,6 +506,18 @@ func (s *Service) enable(w http.ResponseWriter, r *http.Request, b []byte, over 
 	if !ok {
 		return httpx.ErrDefer
 	}
+	if in.Val("lanOnly") == true {
+		if goos != "darwin" || s.Sync == nil {
+			httpx.Error(w, r, 400, "LAN-only mode needs the native Mac server")
+			return nil
+		}
+		return s.mutate(w, r, func(c config, _ *jsonx.Object) []field {
+			return []field{
+				{key: "enabled", val: false}, {key: "lanOnly", val: true},
+				{key: "connectCode", val: s.generateConnectCode()}, {key: "e2eEncryption", val: true},
+			}
+		})
+	}
 	serverURL := ""
 	if v, ok := in.Val("serverUrl").(string); ok {
 		serverURL = strings.TrimRight(jsonx.TrimJS(v), "/")
@@ -504,7 +533,7 @@ func (s *Service) enable(w http.ResponseWriter, r *http.Request, b []byte, over 
 	}
 	return s.mutate(w, r, func(c config, st *jsonx.Object) []field {
 		code := c.connectCode
-		if code == "" {
+		if code == "" || c.lanOnly {
 			code = s.generateConnectCode()
 		}
 		if !hasE2E {
@@ -517,6 +546,7 @@ func (s *Service) enable(w http.ResponseWriter, r *http.Request, b []byte, over 
 		key, away := keysForMove(c, st, serverURL, given)
 		return []field{
 			{key: "enabled", val: true},
+			{key: "lanOnly", undef: true},
 			{key: "serverUrl", val: serverURL},
 			{key: "connectCode", val: code},
 			{key: "e2eEncryption", val: e2e},
@@ -551,13 +581,16 @@ func (s *Service) e2e(w http.ResponseWriter, r *http.Request, b []byte, over boo
 		return nil
 	}
 	return s.mutate(w, r, func(c config, _ *jsonx.Object) []field {
-		return set(currentFields(c), "e2eEncryption", enabled, false)
+		return set(currentFields(c), "e2eEncryption", enabled || c.lanOnly, false)
 	})
 }
 
 // POST /api/mobile-relay/disable
 func (s *Service) disable(w http.ResponseWriter, r *http.Request, _ []byte, _ bool) error {
 	return s.mutate(w, r, func(c config, _ *jsonx.Object) []field {
+		if c.lanOnly {
+			return []field{{key: "lanOnly", undef: true}, {key: "enabled", val: false}, {key: "connectCode", undef: true}}
+		}
 		return set(currentFields(c), "enabled", false, false)
 	})
 }
@@ -566,7 +599,7 @@ func (s *Service) disable(w http.ResponseWriter, r *http.Request, _ []byte, _ bo
 func (s *Service) regenerate(w http.ResponseWriter, r *http.Request, _ []byte, _ bool) error {
 	return s.mutate(w, r, func(c config, st *jsonx.Object) []field {
 		fs := set(currentFields(c), "connectCode", s.generateConnectCode(), false)
-		if c.connectCode != "" {
+		if c.connectCode != "" && !c.lanOnly {
 			now := s.clock().UnixMilli()
 			list := retiredCodes(st, now)
 			entry := jsonx.NewObject()

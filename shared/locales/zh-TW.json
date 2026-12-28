@@ -2176,6 +2176,10 @@
             "cookieClearError": "清除 Cookie 失敗"
         },
         "mobileRelay": {
+            "lanOnly": "純區域網路模式",
+            "lanOnlyHint": "手機和這台 Mac 連上相同區域網路後，掃碼配對，無需帳號或中繼伺服器。",
+            "lanWaiting": "正在等待 Wi-Fi 或乙太網路的內網位址，連線後會自動顯示 QR 碼。",
+            "lanStart": "開啟純區域網路",
             "title": "遠端存取",
             "description": "用手機控制這台電腦上的 Alma。桌面版向中繼伺服器保持出站連線，無需連接埠轉送。",
             "relayConnection": "中繼連線",

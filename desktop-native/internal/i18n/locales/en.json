@@ -2216,6 +2216,10 @@
             "cookieClearError": "Failed to clear cookies"
         },
         "mobileRelay": {
+            "lanOnly": "LAN only",
+            "lanOnlyHint": "Connect your phone to the same local network. Pair directly with this Mac, without an account or relay.",
+            "lanWaiting": "Waiting for a private Wi-Fi or Ethernet address. The code will appear automatically.",
+            "lanStart": "Enable LAN only",
             "title": "Remote Access",
             "description": "Control this Alma from your phone. The desktop keeps an outbound connection to a relay server, so no port forwarding is needed.",
             "relayConnection": "Relay connection",

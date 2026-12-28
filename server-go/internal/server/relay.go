@@ -58,6 +58,9 @@ func (s *Server) relaySyncWritten(_, current *jsonx.Object) {
 func (s *Server) relayLiveFirewall(live *jsonx.Object) *jsonx.Object {
 	if s.RelaySync != nil && live != nil {
 		live.Set("lanFirewall", s.RelaySync.LanFirewall())
+		if u := s.RelaySync.LANOnlyURL(); u != "" {
+			live.Set("lanOnlyURL", u)
+		}
 	}
 	return live
 }

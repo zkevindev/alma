@@ -10,7 +10,9 @@ import (
 	"context"
 	"log"
 	"math"
+	"net/netip"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -83,6 +85,7 @@ type Syncer struct {
 	key     string
 	lan     *LanDirect
 	closed  bool
+	refresh *time.Timer
 	typed   atomic.Pointer[[]string] // ManualTailnetHosts of the last sync
 }
 
@@ -125,21 +128,38 @@ func (s *Syncer) Sync(ctx context.Context) {
 		deviceName = s.cfg.DeviceName(st)
 	}
 	cfg, key := SyncConfig(st, deviceName, s.cfg.LogFile, now.UnixMilli())
+	var local netip.Prefix
+	c := readStatusConfig(st)
+	if c.lanOnly && c.connectCode != "" {
+		local = lanOnlyAddress(lanAdapters())
+		key = "lan-only:" + local.String() + ":" + c.connectCode
+		// No relay client in this mode. Retry when Wi-Fi reconnects or DHCP changes.
+		if s.refresh == nil {
+			s.refresh = time.AfterFunc(5*time.Second, func() { s.Sync(context.Background()) })
+		} else {
+			s.refresh.Reset(5 * time.Second)
+		}
+	} else if s.refresh != nil {
+		s.refresh.Stop()
+		s.refresh = nil
+	}
 	if s.applied && key == s.key {
 		return
 	}
 	s.applied, s.key = true, key
 	s.lan.Stop()
 	s.lan = nil
-	if cfg != nil && cfg.Val("e2eEncryption") == true {
-		code, _ := cfg.Val("connectCode").(string)
+	if local.IsValid() || (cfg != nil && c.e2e) {
 		lan := NewLanDirect(LanDirectConfig{
-			Code: code, LocalAddr: s.cfg.LocalAddr, Host: s.cfg.Relay.host,
+			Code: c.connectCode, LocalAddr: s.cfg.LocalAddr, Host: s.cfg.Relay.host,
 			Log: &s.cfg.Relay.log, DeclinedPath: s.cfg.DeclinedPath,
-			Tailnet: s.manualTailnet,
+			Tailnet: s.manualTailnet, LANOnly: local,
 		})
 		if err := lan.Start(); err != nil {
 			log.Printf("[LanDirect] Failed to start: %v", err)
+			if local.IsValid() {
+				s.applied = false
+			}
 		} else {
 			s.lan = lan
 		}
@@ -232,8 +252,45 @@ func (s *Syncer) Firewall(_ context.Context, op string, args *jsonx.Object) (*js
 func (s *Syncer) Close() {
 	s.mu.Lock()
 	s.closed = true
+	if s.refresh != nil {
+		s.refresh.Stop()
+	}
 	lan := s.lan
 	s.lan = nil
 	s.mu.Unlock()
 	lan.Stop()
+}
+
+// Pick the Mac's primary physical interface first. Never fall back to a
+// virtual adapter or an unspecified bind when Wi-Fi is unavailable.
+func lanOnlyAddress(adapters []lanAdapter) netip.Prefix {
+	var first netip.Prefix
+	for _, a := range adapters {
+		if a.Internal || !strings.HasPrefix(a.Name, "en") {
+			continue
+		}
+		for i, raw := range a.IPv4 {
+			ip, err := netip.ParseAddr(raw)
+			if err != nil || !ip.Is4() || !ip.IsPrivate() || i >= len(a.Bits) || a.Bits[i] < 1 || a.Bits[i] >= 32 {
+				continue
+			}
+			p := netip.PrefixFrom(ip, a.Bits[i])
+			if a.Name == "en0" {
+				return p
+			}
+			if !first.IsValid() {
+				first = p
+			}
+		}
+	}
+	return first
+}
+
+// LANOnlyURL reports the actual listener, including a fallback port.
+func (s *Syncer) LANOnlyURL() string {
+	l := s.current()
+	if port := l.Port(); port != 0 && l.cfg.LANOnly.IsValid() {
+		return "http://" + l.cfg.LANOnly.Addr().String() + ":" + strconv.Itoa(port)
+	}
+	return ""
 }

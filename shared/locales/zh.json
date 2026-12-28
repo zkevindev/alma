@@ -2214,6 +2214,10 @@
             "cookieClearError": "清除 Cookie 失败"
         },
         "mobileRelay": {
+            "lanOnly": "纯局域网模式",
+            "lanOnlyHint": "手机和这台 Mac 连接同一局域网后扫码配对，无需账号或中继服务器。",
+            "lanWaiting": "正在等待 Wi-Fi 或以太网的内网地址，连接后会自动显示二维码。",
+            "lanStart": "开启纯局域网",
             "title": "远程访问",
             "description": "用手机控制这台电脑上的 Alma。桌面端向中继服务器保持出站连接，无需端口转发。",
             "relayConnection": "中继连接",

@@ -257,9 +257,13 @@ type lanPhone struct {
 
 func dialLanPhone(t *testing.T, port int, code string) *lanPhone {
 	t.Helper()
+	return dialLanPath(t, port, code, "/__alma_e2e__?v=1")
+}
+func dialLanPath(t *testing.T, port int, code, path string) *lanPhone {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	ws, _, err := websocket.Dial(ctx, "ws://127.0.0.1:"+strconv.Itoa(port)+"/__alma_e2e__?v=1", nil)
+	ws, _, err := websocket.Dial(ctx, "ws://127.0.0.1:"+strconv.Itoa(port)+path, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

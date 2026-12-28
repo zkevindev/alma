@@ -16,6 +16,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/exec"
 	"sort"
@@ -29,6 +30,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/yetone/alma/server-go/internal/jsonx"
 	"github.com/yetone/alma/server-go/internal/lazyre"
+	"github.com/yetone/alma/server-go/internal/relaye2e"
 )
 
 const (
@@ -398,6 +400,8 @@ var lanSeq atomic.Int64
 
 // LanDirectConfig configures a LanDirect.
 type LanDirectConfig struct {
+	// A valid prefix restricts both the listening address and peers to this LAN.
+	LANOnly   netip.Prefix
 	Code      string
 	LocalAddr string
 	// Host answers the in-process paths (its LAN is replaced by this
@@ -468,6 +472,10 @@ func (l *LanDirect) Candidates() *jsonx.Object {
 	adapters := lanAdapters()
 	o := jsonx.NewRecord(4)
 	o.Set("port", float64(port))
+	if local := l.cfg.LANOnly; local.IsValid() {
+		o.Set("hosts", []any{local.Addr().String()})
+		return o
+	}
 	lan := lanHostsOf(lanHostname(), adapters)
 	o.Set("hosts", strSlice(lan))
 	var manual []string
@@ -523,12 +531,18 @@ func (l *LanDirect) Start() error {
 		return nil
 	}
 	l.mu.Unlock()
-	ln, err := lanListen(LanDirectPreferredPort)
+	listen := lanListen
+	if local := l.cfg.LANOnly; local.IsValid() {
+		listen = func(port int) (net.Listener, error) {
+			return net.Listen("tcp4", net.JoinHostPort(local.Addr().String(), strconv.Itoa(port)))
+		}
+	}
+	ln, err := listen(LanDirectPreferredPort)
 	if err != nil {
 		if !addrInUse(err) {
 			return err
 		}
-		if ln, err = lanListen(0); err != nil {
+		if ln, err = listen(0); err != nil {
 			return err
 		}
 	}
@@ -545,6 +559,10 @@ func (l *LanDirect) Start() error {
 	port := l.port
 	l.mu.Unlock()
 	go func() { _ = srv.Serve(ln) }()
+	if l.cfg.LANOnly.IsValid() {
+		l.cfg.Log.Log("log", fmt.Sprintf("LAN only listening on tcp/%d", port))
+		return nil // no UPnP or public candidates
+	}
 	adapters := lanAdapters()
 	hosts := lanHostsOf(lanHostname(), adapters)
 	hosts = append(hosts, farHostsOf(adapters, hosts)...)
@@ -651,13 +669,34 @@ func (l *LanDirect) Stop() {
 }
 
 func (l *LanDirect) serve(w http.ResponseWriter, r *http.Request) {
+	path := r.URL.Path
+	if local := l.cfg.LANOnly; local.IsValid() {
+		peer, err := netip.ParseAddrPort(r.RemoteAddr)
+		if err != nil || !local.Contains(peer.Addr().Unmap()) || (!peer.Addr().IsPrivate() && !local.Addr().IsLoopback()) {
+			http.NotFound(w, r)
+			return
+		}
+		// The stock iOS client prefixes its first dial with /c/<token>.
+		// Subsequent direct dials use the plain path. Both still require
+		// the same authenticated, end-to-end encrypted handshake.
+		base := "/c/" + relaye2e.DeriveRoutingToken(l.cfg.Code)
+		switch path {
+		case base + "/__alma_presence__":
+			if r.Method == http.MethodGet {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+		case base + lanTunnelPath:
+			path = lanTunnelPath
+		}
+	}
 	upgrade := r.Header.Get("Upgrade") != ""
 	if !upgrade {
 		w.Header().Set("Content-Length", "0")
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
-	if r.URL.Path != lanTunnelPath {
+	if path != lanTunnelPath {
 		// socket.destroy()
 		if hj, ok := w.(http.Hijacker); ok {
 			if c, _, err := hj.Hijack(); err == nil {

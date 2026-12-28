@@ -682,9 +682,41 @@ func (a *App) settingsMobileRelay(c *ui.Context, p *theme.Palette) {
 	e2e := status.E2EEncryption != nil && *status.E2EEncryption
 
 	sgStack(c, func() {
+		if runtime.GOOS == "darwin" && (!status.Enabled || status.LANOnly) {
+			sCard(c.Key("mr-lan-only"), p, func() {
+				ui.Row(c).Gap(sgRowGapX).AlignItems(ui.Center).Children(func() {
+					ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(sgFieldY).Children(func() {
+						medium(T("settings.mobileRelay.lanOnly", "LAN only"))
+						xs(T("settings.mobileRelay.lanOnlyHint", "Connect your phone to the same local network. Pair directly with this Mac, without an account or relay."), p.MutedForeground)
+						if status.LANOnly {
+							if link == "" {
+								xs(T("settings.mobileRelay.lanWaiting", "Waiting for a private Wi-Fi or Ethernet address. The code will appear automatically."), p.MutedForeground)
+							} else {
+								xs(mobileRelayHost(status.ServerURL), p.MutedForeground).Selectable()
+							}
+						}
+					})
+					icon, spin := busyIcon(siMobileRelayPower)
+					if status.LANOnly {
+						if g5Button(c.Key("mr-lan-off"), p, g5Btn{v: g5DestructiveOutline, sm: true, disabled: st.busy, icon: icon, spin: spin}, T("settings.mobileRelay.disable", "Disable")).Shrink(0).Clicked() {
+							a.mobileRelayPost(st, "disable", nil, nil)
+						}
+					} else if g5Button(c.Key("mr-lan-on"), p, g5Btn{v: g5Primary, sm: true, disabled: st.busy, icon: icon, spin: spin}, T("settings.mobileRelay.lanStart", "Enable LAN only")).Shrink(0).Clicked() {
+						st.appQR = ""
+						a.mobileRelayPost(st, "enable", map[string]any{"lanOnly": true}, nil)
+					}
+				})
+				if status.LANOnly {
+					errLine(false)
+				}
+			})
+		}
 		// Pair your phone: what the page is for, first.
 		sCard(c.Key("mr-pair"), p, func() {
 			if st.qrImg == nil {
+				if status.LANOnly {
+					return
+				}
 				sgIconHead(c, p, siMobileRelaySmartphone, T("settings.mobileRelay.title", "Remote Access"),
 					T("settings.mobileRelay.description",
 						"Control this Alma from your phone. The desktop keeps an outbound connection to a relay server, so no port forwarding is needed."))
@@ -718,7 +750,7 @@ func (a *App) settingsMobileRelay(c *ui.Context, p *theme.Palette) {
 		})
 
 		// The connection: its state, the account, encryption.
-		if status.Enabled {
+		if status.Enabled && !status.LANOnly {
 			sCard(c.Key("mr-relay"), p, func() {
 				statusRow()
 				errLine(false)
@@ -736,8 +768,10 @@ func (a *App) settingsMobileRelay(c *ui.Context, p *theme.Palette) {
 				a.n1DeviceNameField(c, p, status.AutoDeviceName) // n1: 62685f9c
 				a.screenRelockRow(c, p)                          // screen_relock_setting.go
 				a.keepAwakeForPhonesRow(c, p)                    // ux22_awake.go
-				a.mrTailnetAddrField(c, p)                       // mr_tailnet_addr.go
-				relayServer()
+				if !status.LANOnly {
+					a.mrTailnetAddrField(c, p)
+					relayServer()
+				}
 				if status.Enabled && link != "" {
 					pairingLink(link)
 				}
