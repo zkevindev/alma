@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo/audio"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/yetone/alma/desktop-native/internal/brand"
 	"github.com/yetone/alma/desktop-native/internal/i18n"
 	"github.com/yetone/alma/desktop-native/internal/theme"
 )
@@ -45,7 +46,7 @@ const (
 const (
 	cvOnbVideoURL = "https://assets.alma.now/videos/2842fbceda5c00dcc84c4c956649cbeb.mp4"
 	cvOnbAudioURL = "https://assets.alma.now/audios/My%20Favorite%20Things%20-%20Sleeping%20at%20Last%20(1).flac"
-	cvBrandTitle  = "Alma"
+	cvBrandTitle  = brand.Name
 	cvBrandSub    = "Your AI, beautifully unified."
 	cvLaunchedKey = "alma.hasLaunchedBefore"
 )

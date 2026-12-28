@@ -16,6 +16,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/yetone/alma/desktop-native/internal/brand"
 	"github.com/yetone/alma/desktop-native/internal/herdr"
 	"github.com/yetone/alma/desktop-native/internal/i18n"
 	"github.com/yetone/alma/desktop-native/internal/theme"
@@ -47,7 +48,7 @@ var (
 
 func hdsBitmaps() {
 	hdsBitmapsOnce.Do(func() {
-		hdsAlmaBM, _ = ui.DecodeBitmapWithin(hdsAlmaPNG, 128) // 512×512, shown at 16–20 points
+		hdsAlmaBM, _ = ui.DecodeBitmapWithin(brand.Avatar(hdsAlmaPNG), 128) // 512×512, shown at 16–20 points
 		hdsHerdrBM, _ = ui.DecodeBitmap(hdsHerdrPNG)
 		hdsCodexBM, _ = ui.DecodeBitmap(hdsCodexPNG)
 		hdsAgyBM, _ = ui.DecodeBitmap(hdsAgyPNG)

@@ -35,13 +35,7 @@ import (
 
 // z1ElectronUserData is Electron's app.getPath('userData') of the "alma"
 // package; tests point it elsewhere.
-var z1ElectronUserData = func() string {
-	d, err := os.UserConfigDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(d, "alma")
-}
+var z1ElectronUserData = x3ElectronUserData
 
 // z1NativeUserData is mygo's PathUserData (UserConfigDir/Alma): the same
 // directory as Electron's on macOS and Windows, ~/.config/Alma on Linux.

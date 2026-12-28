@@ -5,6 +5,8 @@ import (
 	"runtime"
 
 	"github.com/egoist/mygo"
+
+	"github.com/yetone/alma/desktop-native/internal/brand"
 )
 
 // menusAppMenu is main.ts's application menu, set on macOS only: the
@@ -49,7 +51,7 @@ func (a *App) menusAppMenu() {
 			move("Move to Next Display", "Ctrl+Alt+Cmd+Right", 1),
 			move("Move to Previous Display", "Ctrl+Alt+Cmd+Left", -1),
 			mygo.Separator(),
-			{Label: "Alma on This Computer", Click: func(*mygo.MenuItem, *mygo.Window) {
+			{Label: brand.Name + " on This Computer", Click: func(*mygo.MenuItem, *mygo.Window) {
 				a.updRestoreCancelOSWorkspace("menu-show")
 				a.gd1ShowLocal()
 			}}, // gd1_launch.go

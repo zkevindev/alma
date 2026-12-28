@@ -107,6 +107,9 @@ func SafeStorageEnv() []string {
 			log.Printf("[safeStorage] no credential store key, secrets stay unencrypted: %v", r.err)
 		}
 		key = r.key
+		if runtime.GOOS == "darwin" && len(key) == 32 {
+			log.Print("[safeStorage] server key ready in Keychain")
+		}
 	case <-deadline.C:
 		log.Printf("[safeStorage] the credential store did not answer in %s, secrets stay unencrypted", ssKeyWait)
 		deadline.Reset(0) // the Electron key's wait is over too

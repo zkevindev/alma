@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 
 	"github.com/egoist/mygo/ui"
+
+	"github.com/yetone/alma/desktop-native/internal/brand"
 )
 
 // The serif face the Electron renderer loads from public/fonts (the
@@ -82,7 +84,7 @@ func AlmaIcon() ui.ImageSource {
 			return img
 		}
 	}
-	iconOnce.Do(func() { iconBmp, _ = ui.DecodeImage(almaIcon) })
+	iconOnce.Do(func() { iconBmp, _ = ui.DecodeImage(brand.Avatar(almaIcon)) })
 	return iconBmp
 }
 
@@ -132,7 +134,7 @@ var (
 func AppIcon(key string) ui.ImageSource {
 	appIconsOnce.Do(func() {
 		appIcons = map[string]ui.ImageSource{}
-		for k, b := range map[string][]byte{"default": appIconDefault, "alt1": appIconAlt1} {
+		for k, b := range map[string][]byte{"default": brand.Dock(appIconDefault), "alt1": appIconAlt1} {
 			if img, err := ui.DecodeImage(b); err == nil {
 				appIcons[k] = img
 			}

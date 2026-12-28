@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/yetone/alma/desktop-native/internal/brand"
 )
 
 //go:embed locales/*.json
@@ -31,6 +33,20 @@ func load(code string) map[string]string {
 		var tree map[string]any
 		if json.Unmarshal(b, &tree) == nil {
 			flatten("", tree, t)
+		}
+	}
+	// Only rename desktop labels. Alma accounts, services and mobile clients
+	// keep their upstream names, as do values interpolated into translations.
+	if brand.Name != "Alma" {
+		t["app.name"] = brand.Name
+		t["personal.name"] = brand.Name
+		for _, key := range []string{"tray.showApp", "tray.quit", "main.heroSubtitle"} {
+			if label, ok := t[key]; ok {
+				t[key] = strings.ReplaceAll(label, "Alma", brand.Name)
+			}
+		}
+		if title, ok := t["settings.about.title"]; ok {
+			t["settings.about.title"] = brand.Name + " · " + title
 		}
 	}
 	tables[code] = t

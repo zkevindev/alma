@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/yetone/alma/desktop-native/internal/brand"
 	"github.com/yetone/alma/desktop-native/internal/i18n"
 )
 
@@ -143,7 +144,7 @@ var nwNewWindow = func(o mygo.WindowOptions) *mygo.Window {
 // the window it was opened from, so the new one doesn't hide it exactly.
 func nwOptions(k *App, from *mygo.Window) mygo.WindowOptions {
 	o := mygo.WindowOptions{
-		Title:                "Alma",
+		Title:                brand.Name,
 		Width:                1200,
 		Height:               800,
 		MinWidth:             500, // as main.go

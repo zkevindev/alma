@@ -12,6 +12,8 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/yetone/alma/desktop-native/internal/brand"
 )
 
 // The window- and app-level behaviour electron/main.ts gives the main
@@ -229,7 +231,7 @@ func menusSetAppIcon(key string) {
 	if a == nil || !a.menusLive() {
 		return
 	}
-	png := menusIconAlma
+	png := brand.Dock(menusIconAlma)
 	if key == "alt1" {
 		png = menusIconAlt1
 	}

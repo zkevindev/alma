@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo"
 
 	"github.com/yetone/alma/desktop-native/internal/api"
+	"github.com/yetone/alma/desktop-native/internal/brand"
 	"github.com/yetone/alma/desktop-native/internal/i18n"
 )
 
@@ -43,6 +44,9 @@ const (
 // would show there as a negative: a black face in white hair (X: @hyou_yhb).
 // dark, mygo's Tray.Dark, picks the one drawn for it (scripts/tray_glyph.py).
 func menusTrayIcon(goos, style string, dark bool) ([]byte, bool) {
+	if goos == "darwin" && len(brand.Tray) > 0 {
+		return brand.Tray, true
+	}
 	if goos == "darwin" || goos == "windows" && style == trayIconStyleMonochrome {
 		if dark {
 			return menusTrayTemplateDark, true
@@ -80,7 +84,7 @@ func (a *App) menusTray(show bool) {
 	}
 	style := a.menusTrayStyle()
 	icon, template := menusTrayIcon(runtime.GOOS, style, false)
-	t, err := mygo.NewTray(mygo.TrayOptions{ID: "alma", Icon: icon, IconIsTemplate: template, ToolTip: "Alma"})
+	t, err := mygo.NewTray(mygo.TrayOptions{ID: "alma", Icon: icon, IconIsTemplate: template, ToolTip: brand.Name})
 	if err != nil {
 		log.Printf("[Tray] %v", err)
 		return
@@ -144,12 +148,12 @@ func (a *App) menusTrayMenu() {
 	s.trayMenu = key
 	rec := i18n.T("tray.activityRecorder", "Activity Recorder")
 	toggle := i18n.T("tray.startRecording", "Start recording")
-	tip := "Alma"
+	tip := brand.Name
 	if s.recOn {
 		recording := i18n.T("tray.recording", "recording")
 		rec += " • " + recording
 		toggle = i18n.T("tray.stopRecording", "Stop recording")
-		tip = "Alma • " + recording
+		tip = brand.Name + " • " + recording
 	}
 	s.tray.SetToolTip(tip)
 	s.tray.SetMenu(mygo.NewMenu(a.menusTrayItems(rec, toggle)))

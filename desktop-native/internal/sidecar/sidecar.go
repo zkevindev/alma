@@ -150,12 +150,28 @@ func StartWith(ctx context.Context, opts Options) (*Server, error) {
 	return s, nil
 }
 
+// ServerHome keeps the LAN backend and its tools in their original profile.
+// Never export this as HOME on the Mac GUI: doing so hides the login keychain.
+func ServerHome() string {
+	if dir := os.Getenv("ASTERION_SERVER_HOME"); runtime.GOOS == "darwin" && filepath.IsAbs(dir) {
+		return dir
+	}
+	return ""
+}
+
 // sidecarEnv strips Alma's macOS LaunchServices bundle identifier from the
 // sidecar's environment so unbundled helpers, shells, and scripts spawned by
 // the server never check in as extra Alma Dock icons on macOS 27+.
 func sidecarEnv(base []string) []string {
 	out := make([]string, 0, len(base))
+	home := ServerHome()
+	if home != "" {
+		out = append(out, "HOME="+home)
+	}
 	for _, kv := range base {
+		if home != "" && (strings.HasPrefix(kv, "HOME=") || strings.HasPrefix(kv, "ASTERION_SERVER_HOME=")) {
+			continue
+		}
 		if !strings.HasPrefix(kv, "__CFBundleIdentifier=") {
 			out = append(out, kv)
 		}

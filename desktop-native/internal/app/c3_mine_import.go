@@ -29,11 +29,11 @@ const c3MineLSKey = "alma-minesweeper-best-times"
 // c3MineLSDir is the Electron profile's localStorage (app.getPath
 // ('userData') of the "alma" package); tests point it elsewhere.
 var c3MineLSDir = func() string {
-	d, err := os.UserConfigDir()
-	if err != nil {
+	d := x3ElectronUserData()
+	if d == "" {
 		return ""
 	}
-	return filepath.Join(d, "alma", "Local Storage", "leveldb")
+	return filepath.Join(d, "Local Storage", "leveldb")
 }
 
 var c3MineImportOnce sync.Once

@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/yetone/alma/desktop-native/internal/brand"
 	"github.com/yetone/alma/desktop-native/internal/herdr"
 	"github.com/yetone/alma/desktop-native/internal/i18n"
 	"github.com/yetone/alma/desktop-native/internal/theme"
@@ -139,7 +140,7 @@ func (a *App) hdsToggle(c *ui.Context, p *theme.Palette, top float32) {
 			gw = a.hds.togW
 		}
 		segs := []hdsSegDef{
-			{hdsSideAlma, "Alma", "Alma", hdsAlmaIcon(), nil, almaUnread},
+			{hdsSideAlma, brand.Name, brand.Name, hdsAlmaIcon(), nil, almaUnread},
 			{hdsSideHerdr, "Herdr", "Herdr", hdsBitmapSource(hdsHerdrBM), nil, waiting},
 			{hdsSideScreen, "Desktop", i18n.T("herdr.toggle.desktop", "Desktop"), nil, hdsIMonitor, 0},
 		}

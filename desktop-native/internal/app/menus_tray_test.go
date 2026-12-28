@@ -3,8 +3,10 @@ package app
 import (
 	"bytes"
 	"image/png"
+	"strings"
 	"testing"
 
+	"github.com/yetone/alma/desktop-native/internal/brand"
 	"github.com/yetone/alma/desktop-native/internal/i18n"
 )
 
@@ -19,12 +21,16 @@ func TestMenusTrayItemsTranslated(t *testing.T) {
 	}
 	for lang, labels := range want {
 		i18n.SetLanguage(lang)
+		if brand.Name == "Asterion" && (persName() != "Asterion" || i18n.T("app.name", "") != "Asterion") {
+			t.Errorf("%s: inconsistent Asterion desktop name", lang)
+		}
 		a := New()
 		items := a.menusTrayItems(i18n.T("tray.activityRecorder", ""), i18n.T("tray.startRecording", ""))
 		if len(items) != len(labels) {
 			t.Fatalf("%s: %d items, want %d", lang, len(items), len(labels))
 		}
 		for i, it := range items {
+			labels[i] = strings.ReplaceAll(labels[i], "Alma", brand.Name)
 			if it.Label != labels[i] {
 				t.Errorf("%s: item %d = %q, want %q", lang, i, it.Label, labels[i])
 			}
@@ -65,6 +71,9 @@ func TestMenusTrayIconSelection(t *testing.T) {
 		{"windows", trayIconStyleMonochrome, true, menusTrayTemplateDark, true},
 	}
 	for _, tc := range cases {
+		if tc.goos == "darwin" && brand.Name == "Asterion" {
+			tc.wantData = brand.Tray
+		}
 		got, tmpl := menusTrayIcon(tc.goos, tc.style, tc.dark)
 		if tmpl != tc.wantTmpl || !bytes.Equal(got, tc.wantData) {
 			t.Errorf("menusTrayIcon(%q, %q, dark %v) = (len=%d, tmpl=%v), want (len=%d, tmpl=%v)",

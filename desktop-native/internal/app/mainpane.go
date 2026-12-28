@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 
 	"github.com/yetone/alma/desktop-native/internal/api"
+	"github.com/yetone/alma/desktop-native/internal/brand"
 	"github.com/yetone/alma/desktop-native/internal/i18n"
 	"github.com/yetone/alma/desktop-native/internal/theme"
 )
@@ -122,7 +123,11 @@ func (a *App) topBar(c *ui.Context, p *theme.Palette) {
 func (a *App) home(c *ui.Context, p *theme.Palette) {
 	host := a.w8HomeDrop(ui.Column(c)).Grow(1)
 	host.AlignItems(ui.Center).Justify(ui.Center).Padding(w3Num(0.9, 0.9+fa7RetroGap), 26, 9.1, 26).Children(func() { // fa7: +8 under the 31px retro band; m3: hero centre at Electron's (heading y 388.7)
-		logo := a.mpHeroFade(c, ui.Image(c, theme.AlmaIcon()).Size(78, 78).Label("Alma")) // mp_messages.go: hero-fade
+		avatar := ui.Image(c, theme.AlmaIcon()).Size(78, 78).Label(brand.Name)
+		if brand.Name == "Asterion" {
+			avatar.ForceRadius(17)
+		}
+		logo := a.mpHeroFade(c, avatar) // mp_messages.go: hero-fade
 		// The hero is centred: the room its composer can grow into is as
 		// much again below as above the logo (composer_expand.go).
 		a.cmp.expand.free = max(0, 2*(logo.LayoutBounds().Y-host.LayoutBounds().Y)) + .01

@@ -9,6 +9,7 @@ import (
 	"context"
 	"log"
 	"os"
+	"path/filepath"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -18,6 +19,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/yetone/alma/desktop-native/internal/app"
+	"github.com/yetone/alma/desktop-native/internal/brand"
 	"github.com/yetone/alma/desktop-native/internal/herdr"
 	"github.com/yetone/alma/desktop-native/internal/nupdate"
 	"github.com/yetone/alma/desktop-native/internal/sidecar"
@@ -47,6 +49,14 @@ func main() {
 	if app.Z1AppImageExitAfterInstall() {
 		return // z1_electron_migrate.go: electron-updater only installed this AppImage
 	}
+	// Retain the LAN window state and caches when migrating off a GUI-wide HOME.
+	if home := sidecar.ServerHome(); home != "" {
+		support := filepath.Join(home, "Library", "Application Support")
+		mygo.App.SetPath(mygo.PathAppData, support)
+		mygo.App.SetPath(mygo.PathUserData, filepath.Join(support, mygo.App.Name()))
+		mygo.App.SetPath(mygo.PathCache, filepath.Join(home, "Library", "Caches", mygo.App.Name()))
+		mygo.App.SetPath(mygo.PathLogs, filepath.Join(home, "Library", "Logs", mygo.App.Name()))
+	}
 	if !mygo.App.RequestSingleInstanceLock() {
 		return // the first instance takes our arguments (OnSecondInstance)
 	}
@@ -69,7 +79,7 @@ func main() {
 		app.N1ProbeWindowRadius()             // n1_wincorners.go: the system's corners on macOS 26+
 		app.N1LaunchCorners(launchSettings()) // n1_wincorners.go: or the large ones the user keeps
 		opts := mygo.WindowOptions{
-			Title:                "Alma",
+			Title:                brand.Name,
 			Width:                1200,
 			Height:               800,
 			MinWidth:             500, // a third of the screen in Split View; the sidebar steps aside (sidebar_narrow.go)

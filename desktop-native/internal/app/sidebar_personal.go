@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/yetone/alma/desktop-native/internal/api"
+	"github.com/yetone/alma/desktop-native/internal/brand"
 	"github.com/yetone/alma/desktop-native/internal/i18n"
 	"github.com/yetone/alma/desktop-native/internal/sidecar"
 	"github.com/yetone/alma/desktop-native/internal/theme"
@@ -255,7 +256,13 @@ func (a *App) sbPersonalCard(c *ui.Context, p *theme.Palette) {
 		// frame around her picture.
 		rb := ui.Box(c.Key("sbMascotRing")).Shrink(0).Padding(sbMascotRingGap).ForceRadius(size/2+sbMascotRingGap+sbMascotRingWidth).
 			Border(sbMascotRingWidth, ring).Transition(colorFade(rowDuration)).PassThrough().Children(func() {
-			a.sbMascot(c, p, working, card.Hovered(), size)
+			// The upstream blink animation includes its own illustrated face.
+			// Keep the card's size transition and activity ring around B2.
+			if brand.Name == "Asterion" {
+				ui.Image(c.Key("sbMascot"), theme.AlmaIcon()).Size(size, size).ForceRadius(size * .30).Shrink(0).PassThrough()
+			} else {
+				a.sbMascot(c, p, working, card.Hovered(), size)
+			}
 		})
 		if working && !still {
 			arc := p.Foreground.Alpha(0.85)

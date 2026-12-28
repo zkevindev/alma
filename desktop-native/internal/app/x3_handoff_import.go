@@ -26,6 +26,11 @@ const (
 // joined with the app's name, "alma" (package.json; the keychain's
 // "alma Safe Storage" is named after it too).
 func x3ElectronUserData() string {
+	// The LAN build is isolated from the official Electron profile, including
+	// its remembered hosts and legacy Keychain items.
+	if os.Getenv("ALMA_NO_ELECTRON_IMPORT") == "1" && os.Getenv("ALMA_DATA_DIR") != "" {
+		return ""
+	}
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return ""
