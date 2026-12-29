@@ -28,6 +28,8 @@ import me.yetone.alma.chat.FieldSelection
 import me.yetone.alma.design.Ambient
 import me.yetone.alma.design.LocalReduceMotion
 import me.yetone.alma.design.ambientFrame
+import me.yetone.alma.design.onScreen
+import me.yetone.alma.design.rememberOnScreen
 import me.yetone.alma.support.Defaults
 import me.yetone.alma.support.JsonValue
 import me.yetone.alma.support.PairingScoped
@@ -280,6 +282,20 @@ internal class ComposerAttachment(
     var thumbnail by mutableStateOf(thumbnail)
     var name by mutableStateOf(name)
     var path by mutableStateOf<String?>(null)
+    /** A picture back from a message sent before (AgentQueueEdit.kt): only its
+     *  path is known here, and the tile gets it. */
+    var fetches by mutableStateOf(false)
+
+    companion object {
+        /** A file that went out with a message and is back with it. */
+        fun sent(path: String): ComposerAttachment {
+            val name = path.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\')
+            return ComposerAttachment(null, name).apply {
+                this.path = path
+                fetches = name.substringAfterLast('.', "").lowercase() in HerdrMedia.extensions
+            }
+        }
+    }
 }
 
 /** What's typed and attached in an agent's composer but not sent, per pane,
@@ -370,11 +386,13 @@ fun AlmaBusy(side: Dp = 24.dp, modifier: Modifier = Modifier) {
     val sheet = remember { AlmaBusySheet.get(res) }
     val still = me.yetone.alma.design.plainEffects
     var frame by remember { mutableIntStateOf(0) }
+    val shown = rememberOnScreen()
     LaunchedEffect(still) {
         if (still) { frame = 0; return@LaunchedEffect }
         // Eight a second, woken for each one (a frame callback every vsync
         // kept the app up at the display's rate for an 8 fps sprite).
         while (true) {
+            shown.onScreen()
             ambientFrame(Ambient.Move) { frame = ((System.currentTimeMillis() / 125) % 32).toInt() }
             kotlinx.coroutines.delay(125 - System.currentTimeMillis() % 125)
         }

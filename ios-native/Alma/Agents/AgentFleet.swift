@@ -286,6 +286,91 @@ struct AgentFleet {
     /// Whether the computer of this tab keeps synced Later.
     func keepsLater(_ tabID: String) -> Bool { member(for: tabID)?.model.later != nil }
 
+    /// The chats marked Done, and when; nil when no computer listed keeps
+    /// them (older Alma everywhere).
+    var doneTabs: [String: Date]? {
+        let keeping = members.filter { $0.model.doneTabs != nil }
+        guard !keeping.isEmpty else { return nil }
+        var out: [String: Date] = [:]
+        for m in keeping {
+            for (tabID, date) in m.model.doneTabs ?? [:] { out[HerdrScope.scoped(tabID, m.scope)] = date }
+        }
+        return out
+    }
+
+    /// Whether the computer of this tab keeps the chats marked Done.
+    func keepsDone(_ tabID: String) -> Bool { member(for: tabID)?.model.doneTabs != nil }
+
+    /// Scoped smart categories merged across every listed computer that supports them.
+    var smartCategories: SmartCategoriesState? {
+        let keeping = members.filter { $0.model.smartCategories != nil }
+        guard !keeping.isEmpty else { return nil }
+        if keeping.count == 1, keeping[0].scope == nil {
+            return keeping[0].model.smartCategories
+        }
+        var out = SmartCategoriesState()
+        for m in keeping {
+            guard let sc = m.model.smartCategories else { continue }
+            if sc.running { out.running = true }
+            if out.errorCode.isEmpty && !sc.errorCode.isEmpty {
+                out.errorCode = sc.errorCode
+                out.error = sc.error
+            }
+            if sc.updatedAt > out.updatedAt { out.updatedAt = sc.updatedAt }
+            for cat in sc.orderedCategories {
+                let scopedID = HerdrScope.scoped(cat.id, m.scope)
+                out.categories.append(SmartCategory(id: scopedID, name: cat.name, icon: cat.icon, description: cat.description, order: out.categories.count))
+            }
+            for (tid, asg) in sc.assignments {
+                out.assignments[HerdrScope.scoped(tid, m.scope)] = SmartAssignment(
+                    categoryId: HerdrScope.scoped(asg.categoryId, m.scope),
+                    fingerprint: asg.fingerprint,
+                    assignedAt: asg.assignedAt,
+                    locked: asg.locked
+                )
+            }
+        }
+        return out
+    }
+
+    func smartCategories(for tabID: String) -> [SmartCategory] {
+        guard let m = member(for: tabID), let sc = m.model.smartCategories else { return [] }
+        return sc.orderedCategories.map { cat in
+            SmartCategory(id: HerdrScope.scoped(cat.id, m.scope), name: cat.name, icon: cat.icon, description: cat.description, order: cat.order)
+        }
+    }
+
+    func smartCategoryID(for tabID: String) -> String? {
+        guard let m = member(for: tabID),
+              let cid = m.model.smartCategories?.assignments[HerdrScope.local(tabID)]?.categoryId,
+              !cid.isEmpty else { return nil }
+        return HerdrScope.scoped(cid, m.scope)
+    }
+
+    func loadSmartCategories() async {
+        for m in members { await m.model.loadSmartCategories() }
+    }
+
+    func classifySmartCategories(mode: String = "recluster", language: String = "") async {
+        for m in members { await m.model.classifySmartCategories(mode: mode, language: language) }
+    }
+
+    func assignSmartCategory(tabID: String, categoryID: String) async {
+        guard let m = member(for: tabID) else { return }
+        let localCat = categoryID.isEmpty ? "" : HerdrScope.local(categoryID)
+        await m.model.assignSmartCategory(tabID: HerdrScope.local(tabID), categoryID: localCat)
+    }
+
+    func renameSmartCategory(id: String, name: String) async {
+        guard let m = member(for: id) else { return }
+        await m.model.renameSmartCategory(id: HerdrScope.local(id), name: name)
+    }
+
+    func removeSmartCategory(id: String) async {
+        guard let m = member(for: id) else { return }
+        await m.model.removeSmartCategory(id: HerdrScope.local(id))
+    }
+
     /// With the computer on screen alone, worked out from the snapshot the
     /// list shows (PM-382); several computers' come from their own.
     func swarmUnder(in snapshot: HerdrSnapshot) -> [String: String] {
@@ -441,6 +526,10 @@ struct AgentFleet {
 
     func setLater(_ tabID: String, until: Date?) async throws {
         try await member(for: tabID)?.model.setLater(HerdrScope.local(tabID), until: until)
+    }
+
+    func setDone(_ tabID: String, _ done: Bool, at: Date? = nil) async throws {
+        try await member(for: tabID)?.model.setDone(HerdrScope.local(tabID), done, at: at)
     }
 
     /// Whether the computer of this id is answering with its own snapshot:

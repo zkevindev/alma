@@ -532,7 +532,7 @@ func (a *App) hdsScreenNav(c *ui.Context, p *theme.Palette, sel hdsSel) {
 			}
 			b.Children(func() {
 				ui.Icon(c, hdsIMonitor).Size(15, 15).Shrink(0).TextColor(fg.Alpha(0.75))
-				ui.Text(c, hdsHostName(&h)).FontSize(13).LineHeight(18 / 13).TextColor(fg).
+				ui.Text(c, hdsHostName(&h)).FontSize(13).LineHeight(18.0 / 13).TextColor(fg).
 					MinWidth(0).Shrink(1).MaxLines(1).Ellipsis("…")
 				ui.Box(c).Grow(1)
 				if a.hds.screenOff != h.ID && a.hdtScreenOpen(h.ID) {
@@ -761,14 +761,25 @@ func (a *App) hdsMoreMenu(c *ui.Context, p *theme.Palette, anchor ui.Element, se
 		}
 		a.hdsMoveAllItems(c, p, sel)
 		if !a.hdsTreeOn() { // folders are the grouping
-			group := i18n.T("herdr.sidebar.groupByWorkspace", "Group by workspace")
-			if s.byWorkspace {
-				group = i18n.T("herdr.sidebar.groupByStatus", "Group by status")
-			}
-			if hdsPopItem(c, p, "grouping", hdsILayers, group, p.Foreground, false).Clicked() && s.moreMenu {
+			hdsPopSep(c, p)
+			hdsSection(c, p, i18n.T("herdr.sidebar.grouping", "Grouping"), 3.25)
+			if hdsPopTick(c, p, "grp-status", i18n.T("herdr.sidebar.groupByStatus", "Group by status"), !s.byWorkspace && !s.bySmart).Clicked() && s.moreMenu {
 				s.moreMenu = false
-				s.byWorkspace = !s.byWorkspace
-				hdsPrefFlag("alma.herdr.groupByWorkspace", s.byWorkspace)
+				a.hdsSetGrouping(false, false)
+			}
+			if hdsPopTick(c, p, "grp-ws", i18n.T("herdr.sidebar.groupByWorkspace", "Group by workspace"), s.byWorkspace && !s.bySmart).Clicked() && s.moreMenu {
+				s.moreMenu = false
+				a.hdsSetGrouping(true, false)
+			}
+			if hdsPopTick(c, p, "grp-smart", i18n.T("herdr.sidebar.groupBySmart", "Smart categories"), s.bySmart).Clicked() && s.moreMenu {
+				s.moreMenu = false
+				a.hdsSetGrouping(false, true)
+			}
+			if s.bySmart {
+				if hdsPopItem(c, p, "grp-reclassify", hdsIRefreshCw, i18n.T("sidebar.smart.reclassify", "Reclassify"), p.Foreground, false).Clicked() && s.moreMenu {
+					s.moreMenu = false
+					a.hdsSmartClassify(sel, "recluster")
+				}
 			}
 		}
 		if len(sel.State.Snapshot.Workspaces) > 1 || a.hdsTreeOn() {
@@ -1183,8 +1194,9 @@ func (a *App) hdsList(c *ui.Context, p *theme.Palette, sel hdsSel) {
 	// their own collapsible "Snoozed" shelf, and Later chats (hds_later.go) move
 	// into the bottom collapsible "Later" section, out of Pinned / Needs you /
 	// Working / Settled / Workspaces.
+	// What the user is done with (hds_done.go) goes under even that.
 	laterMap := a.hdsLaterTabs(hostKey)
-	split := s.lists.split.ofWithLater(list, laterMap, nowMs) // hds_listmemo.go
+	split := s.lists.split.ofPutAway(list, laterMap, sel.State.DoneTabs, nowMs) // hds_listmemo.go
 	if split.until < 1<<63-1 {
 		d := time.Duration(split.until-nowMs)*time.Millisecond + 25*time.Millisecond
 		if d < 25*time.Millisecond {
@@ -1195,7 +1207,7 @@ func (a *App) hdsList(c *ui.Context, p *theme.Palette, sel hdsSel) {
 		}
 		c.After(d)
 	}
-	snoozed, laterRows, list := split.snoozed, split.laterRows, split.rest
+	snoozed, laterRows, doneRows, list := split.snoozed, split.laterRows, split.doneRows, split.rest
 	urgent, needs := split.urgent, split.needs
 	// Pinned chats (hds_pinned.go) sit in their own section, out of the lists below.
 	// One waiting on you is under Needs you as well.
@@ -1208,6 +1220,7 @@ func (a *App) hdsList(c *ui.Context, p *theme.Palette, sel hdsSel) {
 	shown := list
 	if s.unreadOnly {
 		pinned, snoozed, laterRows = hdsUnreadOf(pinned, activeTab), hdsUnreadOf(snoozed, activeTab), hdsUnreadOf(laterRows, activeTab)
+		doneRows = hdsUnreadOf(doneRows, activeTab)
 		shown = s.lists.shown.of(list, activeTab)
 	}
 
@@ -1234,21 +1247,28 @@ func (a *App) hdsList(c *ui.Context, p *theme.Palette, sel hdsSel) {
 	if len(urgent) > 0 {
 		a.hdsNeedsYou(c, p, sel, needs, activeTab, nowMs)
 	}
+	// Put away, last under everything.
+	away := func() {
+		if len(laterRows) > 0 {
+			a.hdsLaterSection(c, p, sel, laterRows, laterMap, project == nil, activeTab, nowMs)
+		}
+		if len(doneRows) > 0 {
+			a.hdsDoneSection(c, p, sel, doneRows, project == nil, activeTab, nowMs)
+		}
+	}
 	switch {
-	case s.unreadOnly && len(shown) == 0 && len(snoozed) == 0 && len(laterRows) == 0:
+	case s.unreadOnly && len(shown) == 0 && len(snoozed) == 0 && len(laterRows) == 0 && len(doneRows) == 0:
 		hdsPlaceholder(c, p, i18n.T("herdr.sidebar.allRead", "All caught up"), "", false, func() {
 			if g4Btn(c, p, g4B{v: g4Ghost, sm: true, label: i18n.T("herdr.sidebar.showAll", "Show all"), fg: p.Foreground.Alpha(0.6)}).Margin(6.5, 0, 0, 0).Clicked() {
 				s.unreadOnly = false
 			}
 		})
 		return
-	case len(list) == 0 && (len(pinned) > 0 || len(snoozed) > 0 || len(laterRows) > 0):
+	case len(list) == 0 && (len(pinned) > 0 || len(snoozed) > 0 || len(laterRows) > 0 || len(doneRows) > 0):
 		if len(snoozed) > 0 {
 			a.hdsSnoozedSection(c, p, sel, snoozed, project == nil, activeTab, nowMs)
 		}
-		if len(laterRows) > 0 {
-			a.hdsLaterSection(c, p, sel, laterRows, laterMap, project == nil, activeTab, nowMs)
-		}
+		away()
 		return
 	case len(list) == 0 && (s.byWorkspace || tree) && project == nil && hdsAnyEmptySpace(snap):
 		// Every workspace's last tab is closed: their names are the list.
@@ -1259,6 +1279,14 @@ func (a *App) hdsList(c *ui.Context, p *theme.Palette, sel hdsSel) {
 	c.After(time.Minute - time.Duration(now.UnixNano())%time.Minute)
 	// Only a header with nothing above it sits close to the top.
 	first := len(urgent) == 0 && len(pinned) == 0 && len(snoozed) == 0 && len(snap.Workspaces) <= 1
+	if s.bySmart && !tree {
+		if len(snoozed) > 0 {
+			a.hdsSnoozedSection(c, p, sel, snoozed, project == nil, activeTab, nowMs)
+		}
+		a.hdsSmart(c, p, sel, project, shown, activeTab, nowMs)
+		away()
+		return
+	}
 	if s.byWorkspace || tree {
 		if len(snoozed) > 0 {
 			a.hdsSnoozedSection(c, p, sel, snoozed, project == nil, activeTab, nowMs)
@@ -1268,15 +1296,11 @@ func (a *App) hdsList(c *ui.Context, p *theme.Palette, sel hdsSel) {
 		} else {
 			a.hdsSpaces(c, p, sel, project, shown, activeTab, first, nowMs)
 		}
-		if len(laterRows) > 0 {
-			a.hdsLaterSection(c, p, sel, laterRows, laterMap, project == nil, activeTab, nowMs)
-		}
+		away()
 		return
 	}
 	a.hdsAttention(c, p, sel, project, shown, urgent, snoozed, activeTab, nowMs)
-	if len(laterRows) > 0 {
-		a.hdsLaterSection(c, p, sel, laterRows, laterMap, project == nil, activeTab, nowMs)
-	}
+	away()
 }
 
 // hdsAnyEmptySpace is whether a workspace stayed with no tab in it.
@@ -1937,6 +1961,7 @@ func (a *App) hdsRowFoldable(c *ui.Context, p *theme.Palette, sel hdsSel, cv her
 	if showProject && space != "" {
 		tip = append(tip, space)
 	}
+	isDone := s.doneRows && hdsIsLead(cv)
 	laterUntil := int64(0)
 	if hdsIsLead(cv) && s.laterRowMap != nil {
 		if u := s.laterRowMap[cv.Tab.ID]; u > now {
@@ -2188,7 +2213,7 @@ func (a *App) hdsRowFoldable(c *ui.Context, p *theme.Palette, sel hdsSel, cv her
 		case status == herdr.StatusBlocked, status == herdr.StatusWorking, status == herdr.StatusDone:
 			acc = string(status)
 		}
-		if acc == "later" && hov && !inSplit && s.drag == nil && sel.Host != nil {
+		if (acc == "later" || isDone && acc == "time") && hov && !inSplit && s.drag == nil && sel.Host != nil {
 			dimEl(line(ui.Row(c.Key("lt-acts")).Shrink(0).AlignItems(ui.Center).Justify(ui.End).MinWidth(a.hds.accW))).Children(func() {
 				lbl := i18n.T("herdr.later.backToList", "Back to list")
 				ub := ui.ButtonBase(c.Key("lt-back")).Size(22, 22).Radius(radiusMd).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Label(lbl).Tooltip(lbl)
@@ -2200,12 +2225,16 @@ func (a *App) hdsRowFoldable(c *ui.Context, p *theme.Palette, sel hdsSel, cv her
 				ub.Children(func() { ui.Icon(c, luUndo2).Size(12.5, 12.5).TextColor(uCol) })
 				if ub.Clicked() {
 					actClicked = true
-					a.hdsSetLater(sel, cv.Tab.ID, 0)
+					if isDone {
+						a.hdsSetDone(sel, cv.Tab.ID, false)
+					} else {
+						a.hdsSetLater(sel, cv.Tab.ID, 0)
+					}
 				}
 			})
 			return
 		}
-		if a.hdsRowActsShown(sel, cv, hov, inSplit, acc) {
+		if a.hdsRowActsShown(sel, cv, hov || a.hdsLaterMenuOf(cv), inSplit, acc) {
 			dimEl(line(ui.Row(c.Key("acts")).Shrink(0).AlignItems(ui.Center).Justify(ui.End).MinWidth(a.hds.accW))).Children(func() {
 				if a.hdsRowActions(c, p, sel, cv) { // hds_rowactions.go
 					actClicked = true
@@ -2307,6 +2336,7 @@ func (a *App) hdsTabCtxMenu(sel hdsSel, cv herdr.Conversation, fold *hdsRowFold,
 		m.parentFold = fold
 	}
 	if sel.Host != nil {
+		m.host = sel.Host.ID
 		m.pinned = a.hdsIsPinned(sel.Host.ID, t.ID)
 		if cv.Pane.AgentStatus == herdr.StatusDone && !a.hdsIsOpenPane(sel.Host.ID, cv.Pane.ID) {
 			m.pane, m.unread = cv.Pane.ID, cv.Unread
@@ -2341,6 +2371,9 @@ func (a *App) hdsTabCtxMenu(sel hdsSel, cv herdr.Conversation, fold *hdsRowFold,
 			m.laterTabID = t.ID
 			if u, ok := a.hdsTabLaterUntil(sel.Host.ID, t.ID, now); ok {
 				m.laterUntil = u
+			}
+			if m.isDone = sel.State.DoneTabs[t.ID] > 0; m.isDone || hdsCanDone(sel, cv) {
+				m.doneTabID = t.ID
 			}
 		}
 	}
@@ -2456,7 +2489,13 @@ func (a *App) hdsCtxMenuView(c *ui.Context, p *theme.Palette, sel hdsSel) {
 		return
 	}
 	m := s.ctxShown
-	const w = 169
+	sel = a.hdsOnHost(sel, m.host)
+	s.askHost = m.host
+	defer func() { s.askHost = "" }()
+	w := float32(169)
+	if m.laterOnly {
+		w = hdsLaterMenuW
+	}
 	ui.Overlay(c, func() {
 		panel := ctxMenuPanel(c, "hds-ctx", p, w)
 		x, y, dx := mrCtxPosC(c, m.x, m.y, w, panel.LayoutBounds().H) // mr_ctxmenu.go: Radix flip
@@ -2465,8 +2504,16 @@ func (a *App) hdsCtxMenuView(c *ui.Context, p *theme.Palette, sel hdsSel) {
 		var subAt ui.Rect
 		hover := a.hds.ctxCoyote.over(c, panel, &s.ctxSubOpen)
 		panel.Children(func() {
+			if m.smartCat != nil {
+				a.hdsSmartCatCtxMenuItems(c, p, sel, m, open)
+				return
+			}
 			if m.group != nil {
 				a.hdsGroupCtxMenuItems(c, p, sel, m, open)
+				return
+			}
+			if m.laterOnly {
+				a.hdsLaterItems(c, p, sel, m.laterTabID, open)
 				return
 			}
 			renameL, closeL := i18n.T("herdr.menu.renameTab", "Rename tab…"), i18n.T("herdr.menu.closeTab", "Close tab…")
@@ -2524,6 +2571,16 @@ func (a *App) hdsCtxMenuView(c *ui.Context, p *theme.Palette, sel hdsSel) {
 					gb.Background(p.Muted)
 					subAt = gb.Bounds()
 				}
+				if sc := a.hdsSmartState(sel); sc != nil && (s.bySmart || len(sc.Categories) > 0) {
+					sb := sbMenuItem(c, p, "smartcat", ux23ISparkles, p.Foreground, i18n.T("sidebar.smart.moveToCategory", "Smart category"), p.Foreground, func() {
+						ui.Icon(c, sbIChevronRight).Size(14, 14).TextColor(p.Foreground).Shrink(0)
+					})
+					hover.trigger("smartcat", sb, open)
+					if s.ctxSubOpen == "smartcat" {
+						sb.Background(p.Muted)
+						subAt = sb.Bounds()
+					}
+				}
 			}
 			if m.permPane != nil && sel.Store != nil {
 				hostID := ""
@@ -2579,6 +2636,16 @@ func (a *App) hdsCtxMenuView(c *ui.Context, p *theme.Palette, sel hdsSel) {
 				if s.ctxSubOpen == "later" {
 					lb.Background(p.Muted)
 					subAt = lb.Bounds()
+				}
+			}
+			if m.doneTabID != "" && sel.Host != nil {
+				icon, label := sbICircleCheck, hdsDoneLabel()
+				if m.isDone {
+					icon, label = luUndo2, i18n.T("herdr.later.backToList", "Back to list")
+				}
+				if sbMenuItem(c, p, "done", icon, p.Foreground, label, p.Foreground, nil).Clicked() && open {
+					s.ctxMenu, s.ctxSubOpen = nil, ""
+					a.hdsSetDone(sel, m.doneTabID, !m.isDone)
 				}
 			}
 			if m.handoff != "" {
@@ -2678,6 +2745,9 @@ func (a *App) hdsCtxMenuView(c *ui.Context, p *theme.Palette, sel hdsSel) {
 		if open && s.ctxSubOpen == "group" && m.tab != nil && subAt.W > 0 {
 			subPanel = a.hdsGroupSubmenu(c, p, sel, m, x+w-4, subAt.Y, open)
 			m1SubPlace(c, "hds-ctx", "group", subPanel, subAt, x+w-4, subAt.Y)
+		} else if open && s.ctxSubOpen == "smartcat" && m.tab != nil && subAt.W > 0 {
+			subPanel = a.hdsSmartCatSubmenu(c, p, sel, m, x+w-4, subAt.Y, open)
+			m1SubPlace(c, "hds-ctx", "smartcat", subPanel, subAt, x+w-4, subAt.Y)
 		} else if open && s.ctxSubOpen == "perm" && m.permPane != nil && subAt.W > 0 {
 			subPanel = a.hdsPermSubmenu(c, p, sel, m, x+w-4, subAt.Y, open)
 			m1SubPlace(c, "hds-ctx", "perm", subPanel, subAt, x+w-4, subAt.Y)

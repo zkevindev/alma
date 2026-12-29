@@ -31,3 +31,21 @@ Composition: keep the character upright and emerging from the lower-left corner,
 Style: make reduction, confidence, and restraint the strongest qualities; the character is friendly through proportion, not through exaggerated cuteness. Construct the silhouette from a few geometric primitives — circles, rounded rectangles, and straight edges — with one consistent family of corner radii, as if drawn with a compass and ruler. Pair broad curves with at least one long straight edge or flat cut so the form has tension rather than looking like a soft blob. Use compact proportions, thick weighty forms, and an ultra-clean graphic treatment. Prefer one clear shape over several explanatory details. Add an extremely, extremely subtle, almost imperceptible sense of depth through a barely-there neo-skeuomorphic treatment.
 Finish: show only the character on the full-canvas background, with clean surfaces and normal square outer corners.
 Constraints: Use no text or watermark. Add no borders, frames, cards, or presentation masks. Include one character only, with no extra subjects or scenery. Use no fragile lines, sharp spiky tips, unnecessary outlines, tiny details, or decorative marks. Add no blush marks, sparkles, open grins, tongues, or exaggerated emotions. Add no photorealistic material, dramatic bevel, glossy hotspot, deep occlusion, extrusion, strong three-dimensional rendering, or external cast shadow. Keep the background solid and uniform, with no texture, vignette, or lighting variation.
+
+## Keeping upstream merges small
+
+Keep Mac customizations in native modules. Alma plugins can add tools and
+commands, but the bundle identity, Keychain startup and LAN listener belong
+to the host. Rebuild the app when those change.
+
+- Keep icons and name selection in `internal/brand`. Put desktop label
+  overrides in `internal/i18n/asterion.go`, loaded before the catalog is
+  cached. Leave both copies of the upstream locale JSON untouched.
+- Put the Mac LAN row in `internal/app/asterion_lan.go`. The upstream
+  Remote Access page owns polling, QR generation and phone management.
+  Hide the relay switch, account, connection and relay server settings
+  while LAN-only is active. Keep the phone pairing format unchanged.
+- After merging, run `go test -tags asterion ./internal/brand ./internal/sidecar ./internal/i18n ./internal/app -run 'Test(Asterion|MobileRelay)'`
+  in `desktop-native` and `go test ./internal/mobilerelay` in `server-go`.
+  Verify the app and both bundled servers report the same version before
+  replacing an installation.

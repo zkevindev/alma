@@ -84,6 +84,8 @@ data class BotIMRow(
      *  in a tool output, which these threads never draw (yetone, 12-22: the
      *  main conversation, now Alma's DM, lost them). */
     val chats: List<HerdrChatMade> = emptyList(),
+    /** Interactive artifact cards (widgetRenderer / `alma send widget`) emitted by the bot. */
+    val widgets: List<Part> = emptyList(),
     /** The bot that wrote it, for the avatar and the name row. */
     val author: BotAuthorMeta?,
     /** The first of its run: it carries the avatar and the name. */
@@ -148,7 +150,7 @@ object BotIMChat {
      * that is only tool calls, a step start, a machine notice), so the list
      * keeps its message-for-item indexing.
      */
-    fun rows(messages: List<ChatMessage>, zone: ZoneId = ZoneId.systemDefault()): List<BotIMRow?> {
+    fun rows(messages: List<ChatMessage>, zone: ZoneId = ZoneId.systemDefault(), room: Boolean = false): List<BotIMRow?> {
         val out = ArrayList<BotIMRow?>(messages.size)
         // The last message that drew a row: a tool-only reply between two of
         // a bot's messages leaves them one run.
@@ -158,15 +160,16 @@ object BotIMChat {
             val text = visibleText(m)
             val files = files(m)
             val chats = if (m.role == MessageRole.Assistant) HerdrChatMade.find(m.parts) else emptyList()
+            val widgets = if (m.role == MessageRole.Assistant) m.parts.filter { it.widgetHTML != null } else emptyList()
             val stocking = Christmas.marked(m)
             // A voice note, or a reply read aloud, is a bubble even with no
             // words (Discord: October); a reply that only ran `alma herdr`
-            // draws as its cards.
-            if (m.role == MessageRole.System || hidden(m) || (text.isEmpty() && files.isEmpty() && m.metadata.voice == null && chats.isEmpty() && !stocking)) {
+            // or sent a widget card draws as its cards.
+            if (m.role == MessageRole.System || hidden(m) || (text.isEmpty() && files.isEmpty() && m.metadata.voice == null && chats.isEmpty() && widgets.isEmpty() && !stocking)) {
                 out.add(null)
                 continue
             }
-            val key = senderKey(m)
+            val key = senderKey(m, room)
             val before = prev
             val gapSeconds = if (before == null) Long.MAX_VALUE else Duration.between(before.createdAt, m.createdAt).seconds
             val stamp = if (before == null || gapSeconds > STAMP_GAP_SECONDS || dayChanged(before.createdAt, m.createdAt, zone)) {
@@ -183,6 +186,7 @@ object BotIMChat {
                     files = files,
                     self = m.role == MessageRole.User,
                     chats = chats,
+                    widgets = widgets,
                     author = if (m.role == MessageRole.Assistant) BotAuthorMeta.from(m.metadata.raw["botAuthor"]) else null,
                     head = !same,
                     tail = true,
@@ -234,12 +238,13 @@ object BotIMChat {
     fun files(m: ChatMessage): List<Part> = m.parts.filter { it.kind == PartKind.File }
 
     /** Who wrote it, for the grouping rules: the two sides of the room, and
-     *  one key per bot. */
-    fun senderKey(m: ChatMessage): String {
+     *  one key per bot. In a [room] it is also what the reply was written
+     *  with, as the run's head names both. */
+    fun senderKey(m: ChatMessage, room: Boolean = false): String {
         if (m.role == MessageRole.User) return "self"
         if (m.role == MessageRole.System) return "system"
         val author = BotAuthorMeta.from(m.metadata.raw["botAuthor"])
-        return if (author != null) "bot:" + author.botId else "assistant"
+        return if (author != null) "bot:" + author.botId + (author.ran?.takeIf { room }?.let { "\n$it" } ?: "") else "assistant"
     }
 
     /** "15:49", the separator's one line. */
@@ -298,25 +303,34 @@ fun BotIMRowView(row: BotIMRow, group: Boolean, live: Boolean = false) {
                     Spacer(Modifier.width(BotIMChat.FACE_GAP.dp))
                 }
                 Column(
-                    // A herdr card keeps 40dp clear at its end; the room lets
-                    // it show at the bubble's width.
-                    Modifier.widthIn(max = if (row.chats.isEmpty()) bubbleMax else bubbleMax + 40.dp),
+                    // A herdr or widget card keeps 40dp clear at its end; the room lets
+                    // it show wider than a short bubble.
+                    Modifier.widthIn(max = if (row.chats.isEmpty() && row.widgets.isEmpty()) bubbleMax else bubbleMax + 40.dp),
                     horizontalAlignment = if (row.self) Alignment.End else Alignment.Start,
                 ) {
                     val author = row.author
                     if (group && !row.self && row.head && author != null) {
-                        T(
-                            author.name,
-                            IosFont.caption,
-                            Theme.Text.secondary,
+                        Row(
                             Modifier.padding(start = 2.dp, bottom = 4.dp),
-                            maxLines = 1,
-                        )
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            T(author.name, IosFont.caption, Theme.Text.secondary, Modifier.alignByBaseline(), maxLines = 1)
+                            // The harness and the model it was written with: a
+                            // room said only who (X: @ycyc0421).
+                            author.ran?.let {
+                                T(it, IosFont.caption2, Theme.Text.tertiary, Modifier.weight(1f, fill = false).alignByBaseline(), maxLines = 1)
+                            }
+                        }
                     }
                     if (row.text.isNotEmpty() || row.stocking || row.files.isNotEmpty() || message.metadata.voice != null) {
                         IMBubble(row, group, live, Modifier.widthIn(max = bubbleMax).contextMenuAnchor(anchor).longPressMenu { menu = true })
                     }
                     row.chats.forEach { Box(Modifier.padding(top = 6.dp)) { PersonalHerdrCard(it) } }
+                    row.widgets.forEach { part ->
+                        part.widgetHTML?.let { html ->
+                            Box(Modifier.fillMaxWidth().padding(top = 6.dp)) { WidgetView(part, html) }
+                        }
+                    }
                     // The emoji put on it, under the bubble; a tap takes one off.
                     if (message.metadata.reactions.isNotEmpty()) {
                         Box(Modifier.padding(top = 4.dp)) { ReactionChips(message) }

@@ -299,6 +299,8 @@ fun ChatView(
     LaunchedEffect(lead?.links) { lead?.links?.let { model.leading = it.lead?.active == true } }
     var handOff by remember { mutableStateOf(false) }
     var scheduleShown by remember { mutableStateOf(false) }
+    val export = remember(model) { ThreadExportDoor() }
+    val exportContext = androidx.compose.ui.platform.LocalContext.current
     // The side chat over this one (SideChatPage.kt): a quick question beside
     // the chat. Not from Alma's own conversation, a bot's, or a chat that is
     // a side chat itself.
@@ -337,6 +339,18 @@ fun ChatView(
             ))
         }
         if (app.settings.shows(Feature.ScheduledSend)) add(MenuItem("Schedule a Send…", "clock", enabled = app.status.isOnline && model.thread != null) { scheduleShown = true })
+        val exportChat: (Boolean) -> Unit = { full ->
+            Haptics.impact(Haptics.Impact.Light)
+            scope.launch { export.open(exportContext, app.api, model.threadId, model.title, full) }
+        }
+        add(MenuItem(
+            "Export", "square.and.arrow.up",
+            enabled = app.status.isOnline && model.thread != null && model.messages.isNotEmpty() && !export.busy,
+            children = listOf(
+                MenuItem("Markdown") { exportChat(false) },
+                MenuItem("Markdown with thinking and tools") { exportChat(true) },
+            ),
+        ))
         val side = model.side
         if (offersSide) {
             add(MenuItem("Side Chat", "plus.bubble", enabled = app.status.isOnline && model.thread != null && model.messages.isNotEmpty()) { sideDoor.open() })
@@ -474,7 +488,7 @@ fun ChatView(
     // the page only follows which rows there are, and the last row reads its
     // own words (postmortem 436).
     val messages = if (imChat || personalChat) model.messages else model.shape.messages
-    val imRows = remember(messages, imChat) { if (imChat) BotIMChat.rows(messages) else emptyList() }
+    val imRows = remember(messages, imChat, botRoom != null) { if (imChat) BotIMChat.rows(messages, room = botRoom != null) else emptyList() }
     // The composer's More menu asks for these when it opens. One lambda for
     // the page's life, reading the latest chatMenu: a list or a fresh lambda
     // passed each time the chat redid itself redid the whole composer too
@@ -1637,6 +1651,7 @@ fun ChatView(
                 cancel = { scope.launch { app.setScheduledSend(model.threadId, null) } },
             )
         }
+        ThreadExportFailed(export)
         sideDoor.ask?.let { SideChatSheet(it) { sideDoor.ask = null } }
         if (showSubagents) {
             SubagentListSheet(
